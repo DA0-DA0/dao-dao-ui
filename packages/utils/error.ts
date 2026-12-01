@@ -29,6 +29,31 @@ export const isNonexistentQueryError = (error: unknown): boolean =>
 export const isInvalidContractError = (error: unknown): boolean =>
   isErrorWithSubstring(error, INVALID_CONTRACT_ERROR_SUBSTRINGS)
 
+/**
+ * Substrings of errors that mean an RPC endpoint was rate-limited, overloaded or
+ * unreachable, so the same request may succeed later.
+ */
+const TRANSIENT_RPC_ERROR_SUBSTRINGS = [
+  'Bad status on response: 429',
+  'Bad status on response: 502',
+  'Bad status on response: 503',
+  'Bad status on response: 504',
+  'Failed to fetch',
+  'fetch failed',
+  'Load failed',
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'RPC request timed out',
+]
+
+/**
+ * Whether or not an error is a transient RPC transport error (rate limit,
+ * gateway error or network failure), as opposed to an answer from the chain,
+ * such as a block below the node's lowest height.
+ */
+export const isTransientRpcError = (error: unknown): boolean =>
+  isErrorWithSubstring(error, TRANSIENT_RPC_ERROR_SUBSTRINGS)
+
 // Passing a map will allow common errors to be mapped to a custom error message
 // for the given context.
 export const processError = (
@@ -151,6 +176,7 @@ export enum CommonError {
   OutOfGas = 'Out of gas.',
   InvalidCoins = 'Invalid coins.',
   PacketTimeout = 'Cross-chain packet timed out.',
+  RateLimited = 'The network is busy right now. Wait a few seconds and try again.',
 }
 
 // List of error substrings to match to determine the common error. Elements in
@@ -274,6 +300,7 @@ const commonErrorPatterns: Record<CommonError, (string | string[])[]> = {
     'codespace: sdk, code: 10',
   ],
   [CommonError.PacketTimeout]: ['packed timeout elapsed'],
+  [CommonError.RateLimited]: ['Bad status on response: 429'],
 }
 const commonErrorPatternsEntries = Object.entries(commonErrorPatterns) as [
   CommonError,

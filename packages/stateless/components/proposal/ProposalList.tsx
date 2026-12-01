@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ProposalListProps } from '@dao-dao/types'
+import { processError } from '@dao-dao/utils'
 
 import { useInfiniteScroll } from '../../hooks'
 import { Button } from '../buttons'
@@ -19,6 +20,7 @@ export const ProposalList = <T extends { proposalId: string }>({
   daosWithVetoableProposals,
   sections,
   error,
+  retry,
   createNewProposalHref,
   canLoadMore,
   loadMore,
@@ -46,6 +48,16 @@ export const ProposalList = <T extends { proposalId: string }>({
   // open (probably history).
   const [lastCollapsibleSectionOpen, setLastCollapsibleSectionOpen] = useState(
     sections.length === 0 || !sections[sections.length - 1].defaultCollapsed
+  )
+
+  // Show a readable message instead of the raw error, e.g. for a rate limit.
+  const errorMessage = error
+    ? processError(error, { forceCapture: false })
+    : undefined
+  const retryButton = retry && (
+    <Button className="secondary" onClick={retry}>
+      {t('button.retry')}
+    </Button>
   )
 
   // Infinite scroll by loading more when scrolled near bottom.
@@ -135,23 +147,34 @@ export const ProposalList = <T extends { proposalId: string }>({
             </div>
           )}
 
-          {(canLoadMore || loadingMore) && lastCollapsibleSectionOpen && (
-            <div className="flex flex-row justify-end">
-              <Button
-                className="secondary"
-                loading={loadingMore}
-                onClick={loadMore}
-              >
-                {t('button.loadMore')}
-              </Button>
+          {/* Keep the loaded proposals and show the error below them. */}
+          {errorMessage && !loadingMore ? (
+            <div className="flex flex-col items-end gap-2">
+              <p className="caption-text text-right text-text-interactive-error">
+                {errorMessage}
+              </p>
+              {retryButton}
             </div>
+          ) : (
+            (canLoadMore || loadingMore) &&
+            lastCollapsibleSectionOpen && (
+              <div className="flex flex-row justify-end">
+                <Button
+                  className="secondary"
+                  loading={loadingMore}
+                  onClick={loadMore}
+                >
+                  {t('button.loadMore')}
+                </Button>
+              </div>
+            )
           )}
         </div>
       ) : // If loading but no proposals are loaded yet, show placeholders.
       loadingMore ? (
         <LineLoaders lines={placeholderLoaders} type="proposal" />
-      ) : error ? (
-        <ErrorPage error={error} />
+      ) : errorMessage ? (
+        <ErrorPage error={errorMessage}>{retryButton}</ErrorPage>
       ) : (
         <NoContent
           Icon={HowToVoteRounded}
