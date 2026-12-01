@@ -158,7 +158,10 @@ export class ResilientRpcClient implements RpcClient {
 
     this.options = {
       ...defaultOptions,
-      fetch: (...args) => globalThis.fetch(...args),
+      // Look up the global fetch at call time, so it can be stubbed later.
+      // Explicit parameters instead of a rest spread, which the Next.js apps'
+      // type check rejects (TS2556) for their fetch typing.
+      fetch: (input, init) => globalThis.fetch(input, init),
       ...options,
     }
     if (
