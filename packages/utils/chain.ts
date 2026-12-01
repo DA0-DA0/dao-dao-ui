@@ -38,6 +38,7 @@ import {
   CHAIN_ENDPOINTS,
   CONFIGURED_CHAINS,
   MAINNET,
+  RPC_FALLBACK_ENDPOINTS,
   SUPPORTED_CHAINS,
   assets,
   chains,
@@ -88,6 +89,51 @@ export const getRpcForChainId = (
   ]
 
   return rpcs[offset % rpcs.length].address.replace(/http:\/\//, 'https://')
+}
+
+/**
+ * Maximum number of RPC endpoints returned by `getRpcsForChainId`.
+ */
+const MAX_RPCS_PER_CHAIN = 6
+
+/**
+ * Get the ordered list of RPC endpoints to use for read queries on the given
+ * chain: the preferred RPC in `CHAIN_ENDPOINTS`, the free fallbacks in
+ * `RPC_FALLBACK_ENDPOINTS`, cosmos.directory, then the chain registry RPCs.
+ * URLs use https without a trailing slash, duplicates are removed, and at most
+ * 6 are returned.
+ *
+ * @param chainId Chain to get RPCs for.
+ * @returns RPCs for the given chain, most preferred first.
+ */
+export const getRpcsForChainId = (chainId: string): string[] => {
+  const chain = maybeGetChainForChainId(chainId)
+  if (!chain) {
+    throw new Error(`Unknown chain ID "${chainId}"`)
+  }
+
+  const preferred = (
+    (chainId in CHAIN_ENDPOINTS &&
+      CHAIN_ENDPOINTS[chainId as keyof typeof CHAIN_ENDPOINTS]) ||
+    undefined
+  )?.rpc
+
+  const rpcs = [
+    ...(preferred ? [preferred] : []),
+    ...(RPC_FALLBACK_ENDPOINTS[
+      chainId as keyof typeof RPC_FALLBACK_ENDPOINTS
+    ] ?? []),
+    'https://rpc.cosmos.directory/' + chain.chainName,
+    ...(chain.chainRegistry?.apis?.rpc ?? []).map(({ address }) => address),
+  ].map((rpc) =>
+    rpc
+      .trim()
+      .replace(/http:\/\//, 'https://')
+      // Remove trailing slashes so duplicates are detected.
+      .replace(/\/+$/, '')
+  )
+
+  return uniq(rpcs).slice(0, MAX_RPCS_PER_CHAIN)
 }
 
 /**

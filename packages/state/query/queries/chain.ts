@@ -48,6 +48,7 @@ import {
   ibcProtoRpcClientRouter,
   isErrorWithSubstring,
   isNonexistentQueryError,
+  isTransientRpcError,
   isValidBech32Address,
   kujiraProtoRpcClientRouter,
   osmosisProtoRpcClientRouter,
@@ -1537,13 +1538,20 @@ export const chainQueries = {
     }),
   /**
    * Fetch the timestamp for a block, optionally a specific height, or the
-   * latest block. Returns undefined if the block is not found.
+   * latest block. Returns undefined if the block is not found. Transient RPC
+   * errors (rate limits, gateway and network errors) are rethrown so that they
+   * are not mistaken for a missing block.
    */
   blockTimestampSafe: (options: Parameters<typeof fetchBlockTimestamp>[1]) =>
     queryOptions({
       queryKey: ['chain', 'blockTimestampSafe', options],
       queryFn: (ctx) =>
-        fetchBlockTimestamp(ctx.client, options).catch(() => undefined),
+        fetchBlockTimestamp(ctx.client, options).catch((error) => {
+          if (isTransientRpcError(error)) {
+            throw error
+          }
+          return undefined
+        }),
     }),
   /**
    * Fetch the balance for a given address and denom.

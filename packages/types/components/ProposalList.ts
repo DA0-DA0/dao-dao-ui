@@ -42,6 +42,11 @@ export type ProposalListProps<T extends { proposalId: string }> = {
    */
   error?: Error
   /**
+   * Optionally retry loading proposals after an error. If defined, a retry
+   * button is shown with the error.
+   */
+  retry?: () => void
+  /**
    * Link to create a new proposal.
    */
   createNewProposalHref?: string

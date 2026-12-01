@@ -6,5 +6,6 @@ export * from './env'
 export * from './layout'
 export * from './other'
 export * from './registry'
+export * from './rpc'
 
 export * from './featuredDaos'

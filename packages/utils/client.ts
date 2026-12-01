@@ -1,12 +1,11 @@
 import { CosmWasmClient } from '@cosmjs/cosmwasm-stargate'
 import { Event, StargateClient } from '@cosmjs/stargate'
 import {
+  Comet1Client,
   Comet38Client,
-  HttpBatchClient,
-  HttpBatchClientOptions,
+  CometClient,
   Tendermint34Client,
   Tendermint37Client,
-  connectComet,
 } from '@cosmjs/tendermint-rpc'
 
 import {
@@ -23,8 +22,14 @@ import {
   osmosis,
 } from '@dao-dao/types/protobuf'
 
-import { getLcdForChainId, getRpcForChainId, isSecretNetwork } from './chain'
+import {
+  getLcdForChainId,
+  getRpcForChainId,
+  getRpcsForChainId,
+  isSecretNetwork,
+} from './chain'
 import { retry } from './misc'
+import { ResilientRpcClient } from './rpc'
 import { SecretCosmWasmClient } from './secret'
 
 type HandleConnect<T, P> = (chainId: string, ...args: P[]) => Promise<T>
@@ -52,9 +57,13 @@ type ChainClientRouterOptions<T, P> = {
  * const queryResponse = await client.queryContractSmart(...);
  * ```
  */
-class ChainClientRouter<T, P> {
+export class ChainClientRouter<T, P> {
   private readonly handleConnect: HandleConnect<T, P>
-  private instances: Record<string, T> = {}
+  /**
+   * Connections per chain, stored while they are still connecting so that
+   * concurrent callers share one connection instead of each creating a client.
+   */
+  private instances: Record<string, Promise<T>> = {}
 
   constructor({ handleConnect }: ChainClientRouterOptions<T, P>) {
     this.handleConnect = handleConnect
@@ -62,21 +71,68 @@ class ChainClientRouter<T, P> {
 
   /*
    * Connect to the chain and return the client or return an existing instance
-   * of the client.
+   * of the client. A failed connection is not kept, so the next call tries
+   * again.
    */
-  async connect(chainId: string, ...args: P[]): Promise<T> {
+  connect(chainId: string, ...args: P[]): Promise<T> {
     if (!this.instances[chainId]) {
-      const instance = await this.handleConnect(chainId, ...args)
+      const instance = this.handleConnect(chainId, ...args)
       this.instances[chainId] = instance
+      instance.catch(() => {
+        if (this.instances[chainId] === instance) {
+          delete this.instances[chainId]
+        }
+      })
     }
 
     return this.instances[chainId]
   }
 }
 
-const httpBatchClientOptions: Partial<HttpBatchClientOptions> = {
-  // Some RPCs set a batch size limit of 10.
-  batchSizeLimit: 10,
+/**
+ * Comet clients per chain, shared by the CosmWasm, Secret and Stargate
+ * routers so that a chain's read queries share one batching, rate-limit-aware
+ * transport.
+ */
+const cometClients: Record<string, Promise<CometClient>> = {}
+
+/**
+ * Get the Comet client for a chain. It uses a `ResilientRpcClient` over the
+ * chain's RPC endpoints, which batches calls, caps concurrent requests, and
+ * backs off and fails over when an endpoint rate-limits. The client version is
+ * detected like cosmjs `connectComet`. A failed connection is not kept.
+ */
+export const getCometClientForChainId = (
+  chainId: string
+): Promise<CometClient> => {
+  if (!cometClients[chainId]) {
+    const promise = (async (): Promise<CometClient> => {
+      const rpcClient = new ResilientRpcClient(getRpcsForChainId(chainId))
+
+      // The probe client is not disconnected because the transport is shared.
+      const tm37Client = Tendermint37Client.create(rpcClient)
+      const version = (await tm37Client.status()).nodeInfo.version
+
+      if (version.startsWith('0.37.')) {
+        return tm37Client
+      } else if (version.startsWith('0.38.')) {
+        return Comet38Client.create(rpcClient)
+      } else if (version.startsWith('1.')) {
+        return Comet1Client.create(rpcClient)
+      } else {
+        return Tendermint34Client.create(rpcClient)
+      }
+    })()
+
+    cometClients[chainId] = promise
+    promise.catch(() => {
+      if (cometClients[chainId] === promise) {
+        delete cometClients[chainId]
+      }
+    })
+  }
+
+  return cometClients[chainId]
 }
 
 /**
@@ -87,27 +143,16 @@ const httpBatchClientOptions: Partial<HttpBatchClientOptions> = {
  * Defaults to CosmWasmClient for all other chains.
  */
 export const cosmWasmClientRouter = new ChainClientRouter({
-  handleConnect: async (chainId: string) =>
-    retry(10, async (attempt) => {
-      const rpc = getRpcForChainId(chainId, attempt - 1)
+  handleConnect: async (chainId: string) => {
+    const cometClient = await getCometClientForChainId(chainId)
 
-      const httpClient = new HttpBatchClient(rpc, httpBatchClientOptions)
-      const tmClient = await (
-        (
-          await connectComet(rpc)
-        ).constructor as
-          | typeof Tendermint34Client
-          | typeof Tendermint37Client
-          | typeof Comet38Client
-      ).create(httpClient)
-
-      return isSecretNetwork(chainId)
-        ? await SecretCosmWasmClient.secretCreate(tmClient, {
-            chainId,
-            url: getLcdForChainId(chainId, attempt - 1),
-          })
-        : await CosmWasmClient.create(tmClient)
-    }),
+    return isSecretNetwork(chainId)
+      ? await SecretCosmWasmClient.secretCreate(cometClient, {
+          chainId,
+          url: getLcdForChainId(chainId),
+        })
+      : await CosmWasmClient.create(cometClient)
+  },
 })
 
 /**
@@ -115,24 +160,13 @@ export const cosmWasmClientRouter = new ChainClientRouter({
  */
 export const secretCosmWasmClientRouter = new ChainClientRouter({
   handleConnect: async (chainId: string) =>
-    retry(10, async (attempt) => {
-      const rpc = getRpcForChainId(chainId, attempt - 1)
-
-      const httpClient = new HttpBatchClient(rpc, httpBatchClientOptions)
-      const tmClient = await (
-        (
-          await connectComet(rpc)
-        ).constructor as
-          | typeof Tendermint34Client
-          | typeof Tendermint37Client
-          | typeof Comet38Client
-      ).create(httpClient)
-
-      return await SecretCosmWasmClient.secretCreate(tmClient, {
+    await SecretCosmWasmClient.secretCreate(
+      await getCometClientForChainId(chainId),
+      {
         chainId,
-        url: getLcdForChainId(chainId, attempt - 1),
-      })
-    }),
+        url: getLcdForChainId(chainId),
+      }
+    ),
 })
 
 /*
@@ -140,21 +174,7 @@ export const secretCosmWasmClientRouter = new ChainClientRouter({
  */
 export const stargateClientRouter = new ChainClientRouter({
   handleConnect: async (chainId: string) =>
-    retry(10, async (attempt) => {
-      const rpc = getRpcForChainId(chainId, attempt - 1)
-
-      const httpClient = new HttpBatchClient(rpc)
-      const tmClient = await (
-        (
-          await connectComet(rpc)
-        ).constructor as
-          | typeof Tendermint34Client
-          | typeof Tendermint37Client
-          | typeof Comet38Client
-      ).create(httpClient)
-
-      return await StargateClient.create(tmClient)
-    }),
+    await StargateClient.create(await getCometClientForChainId(chainId)),
 })
 
 /*

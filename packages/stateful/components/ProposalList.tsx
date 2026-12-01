@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useRecoilCallback, useSetRecoilState } from 'recoil'
 
@@ -134,12 +134,19 @@ export const ProposalList = ({
 
   const [loading, setLoading] = useState(true)
   const [canLoadMore, setCanLoadMore] = useState(true)
+
+  // The cursors and mode of the load that failed, so a retry can clear the
+  // cached errors of the list selectors it used and run the same load again.
+  const failedLoadRef = useRef<
+    { startBefores: typeof startBefores; refreshAll: boolean } | undefined
+  >(undefined)
+
   const loadMore = useRecoilCallback(
     ({ snapshot }) =>
       // If `refreshAll` is true, we will load all proposals from the start,
       // ignoring the startBefore cursor values, until we have loaded all the
       // already loaded proposals.
-      async (refreshAll = false) => {
+      async (refreshAll: boolean = false) => {
         setLoading(true)
         setError(undefined)
 
@@ -155,8 +162,15 @@ export const ProposalList = ({
           openProposals.length + historyProposals.length
         const proposalIdsSeen = new Set<string>()
 
+        // The cursors used by the current page, recorded in case it fails.
+        let attemptedStartBefores = newStartBefores
+        let newCanLoadMore = canLoadMore
+        let failed = false
+
         try {
           do {
+            attemptedStartBefores = newStartBefores
+
             // Load the most recent PROP_LOAD_LIMIT proposals from each module.
             const proposalListInfos = await Promise.all(
               commonSelectors.flatMap(async ({ proposalModule, selectors }) => {
@@ -279,8 +293,8 @@ export const ProposalList = ({
 
             // If we loaded the max we asked for, there may be more in another
             // query.
-            const canLoadMore = newProposalInfos.length === PROP_PAGINATE_LIMIT
-            setCanLoadMore(canLoadMore)
+            const pageIsFull = newProposalInfos.length === PROP_PAGINATE_LIMIT
+            newCanLoadMore = pageIsFull
 
             // Remove proposals that should be hidden from the list after the
             // start befores are calculated above to preserve the pagination.
@@ -332,7 +346,7 @@ export const ProposalList = ({
             })
 
             // If no more to load, stop.
-            if (!canLoadMore) {
+            if (!pageIsFull) {
               break
             }
           } while (
@@ -342,14 +356,25 @@ export const ProposalList = ({
             // yet loaded as many as we started with.
             (refreshAll && proposalIdsSeen.size < totalProposalsLoaded)
           )
+          failedLoadRef.current = undefined
         } catch (err) {
           console.error('Failed to load proposals', err)
+          failed = true
+          failedLoadRef.current = {
+            startBefores: attemptedStartBefores,
+            refreshAll,
+          }
           setError(err instanceof Error ? err : new Error(String(err)))
         } finally {
-          // Update state.
-          setOpenProposals(newOpenProposals)
-          setHistoryProposals(newHistoryProposals)
-          setStartBefores(newStartBefores)
+          // Update state, unless a refresh of all proposals failed, in which
+          // case keep showing the proposals that were already loaded instead
+          // of a partial or empty list.
+          if (!(refreshAll && failed)) {
+            setOpenProposals(newOpenProposals)
+            setHistoryProposals(newHistoryProposals)
+            setStartBefores(newStartBefores)
+            setCanLoadMore(newCanLoadMore)
+          }
 
           setLoading(false)
         }
@@ -358,6 +383,7 @@ export const ProposalList = ({
       openProposals,
       historyProposals,
       startBefores,
+      canLoadMore,
       commonSelectors,
       dao,
       getDaoProposalPath,
@@ -369,6 +395,55 @@ export const ProposalList = ({
   useEffect(() => {
     loadMoreRef.current()
   }, [loadMoreRef])
+
+  // Retry a failed load. Recoil caches selector errors, so first refresh the
+  // list selectors the failed load used, which also clears the caches of the
+  // selectors they depend on. Then run the load again from an effect so it
+  // reads a snapshot taken after the refresh.
+  const [retryId, setRetryId] = useState(0)
+  const retryRefreshAllRef = useRef(false)
+  const retry = useRecoilCallback(
+    ({ refresh }) =>
+      () => {
+        const failedLoad = failedLoadRef.current
+
+        commonSelectors.forEach(({ proposalModule, selectors }) => {
+          const startBefore = failedLoad?.startBefores[proposalModule.address]
+
+          refresh(
+            selectors.reverseProposalInfos({
+              startBefore: startBefore?.normal,
+              limit: PROP_PAGINATE_LIMIT,
+            })
+          )
+          if (selectors.reversePreProposePendingProposalInfos) {
+            refresh(
+              selectors.reversePreProposePendingProposalInfos({
+                startBefore: startBefore?.preProposePending,
+                limit: PROP_PAGINATE_LIMIT,
+              })
+            )
+          }
+          if (selectors.reversePreProposeCompletedProposalInfos) {
+            refresh(
+              selectors.reversePreProposeCompletedProposalInfos({
+                startBefore: startBefore?.preProposeCompleted,
+                limit: PROP_PAGINATE_LIMIT,
+              })
+            )
+          }
+        })
+
+        retryRefreshAllRef.current = !!failedLoad?.refreshAll
+        setRetryId((id) => id + 1)
+      },
+    [commonSelectors]
+  )
+  useEffect(() => {
+    if (retryId > 0) {
+      loadMoreRef.current(retryRefreshAllRef.current)
+    }
+  }, [retryId, loadMoreRef])
 
   // Refresh all proposals on proposal WebSocket messages.
   const setRefreshProposalsId = useSetRecoilState(refreshProposalsIdAtom)
@@ -456,6 +531,7 @@ export const ProposalList = ({
         // Force no arguments.
         () => loadMore()
       }
+      // Search results have their own query, so only retry the list.
       loadingMore={
         showingSearchResults
           ? searchedProposals.loading || !!searchedProposals.updating
@@ -477,6 +553,7 @@ export const ProposalList = ({
               ]
             : openProposals
       }
+      retry={showingSearchResults ? undefined : retry}
       searchBarProps={
         canSearch
           ? {
