@@ -214,6 +214,50 @@ describe('JSON-RPC responses', () => {
     expect(missing.status).toBe('rejected')
     expect(missing.value).toBeInstanceOf(Error)
   })
+  test('an error without a request ID rejects every call with its message', async () => {
+    const error = {
+      code: -32700,
+      message: 'Parse error',
+      data: 'error unmarshaling request',
+    }
+    const { fetch, calls } = makeFetch(() =>
+      okResponse({ jsonrpc: '2.0', id: null, error })
+    )
+    const client = new ResilientRpcClient(['https://a', 'https://b'], {
+      fetch,
+    })
+
+    const results = [
+      settled(client.execute(request())),
+      settled(client.execute(request())),
+    ]
+    await vi.runAllTimersAsync()
+
+    expect(calls).toHaveLength(1)
+    for (const result of results) {
+      expect(result.status).toBe('rejected')
+      expect(result.value.message).toBe(JSON.stringify(error))
+    }
+  })
+
+  test('an error without a request ID does not override answered calls', async () => {
+    const error = { code: -32600, message: 'Invalid Request' }
+    const { fetch } = makeFetch(({ body }) =>
+      okResponse([
+        { jsonrpc: '2.0', id: body[0].id, result: 1 },
+        { jsonrpc: '2.0', id: null, error },
+      ])
+    )
+    const client = new ResilientRpcClient(['https://a'], { fetch })
+
+    const answered = client.execute(request())
+    const unanswered = settled(client.execute(request()))
+    await vi.runAllTimersAsync()
+
+    expect((await answered).result).toBe(1)
+    expect(unanswered.status).toBe('rejected')
+    expect(unanswered.value.message).toBe(JSON.stringify(error))
+  })
 })
 
 describe('retries', () => {
@@ -506,6 +550,112 @@ describe('retries', () => {
     expect(result.value.message).toBe('RPC request timed out after 1000 ms')
   })
 
+  test('a response body that stalls is aborted after requestTimeoutMs and retried on the next endpoint', async () => {
+    const signals: AbortSignal[] = []
+    const fetch = vi.fn(async (url: string, init: RequestInit) => {
+      signals.push(init.signal!)
+      if (url === 'https://a') {
+        // Headers arrive at once, but the body never does unless aborted.
+        return {
+          status: 200,
+          headers: new Headers(),
+          json: () =>
+            new Promise((_resolve, reject) =>
+              init.signal!.addEventListener('abort', () =>
+                reject(new DOMException('aborted', 'AbortError'))
+              )
+            ),
+        } as unknown as Response
+      }
+      return echo(init.body as string)
+    })
+    const client = new ResilientRpcClient(['https://a', 'https://b'], {
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      requestTimeoutMs: 1000,
+    })
+
+    const result = settled(client.execute(request()))
+    await vi.advanceTimersByTimeAsync(50 + 999)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(result.status).toBe('pending')
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(signals[0].aborted).toBe(true)
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      'https://a',
+      'https://b',
+    ])
+    expect(result.status).toBe('fulfilled')
+  })
+
+  test('a response body that ignores the abort still times out', async () => {
+    const fetch = vi.fn(
+      async () =>
+        ({
+          status: 200,
+          headers: new Headers(),
+          // Never settles, even when the request is aborted.
+          json: () => new Promise(() => {}),
+        }) as unknown as Response
+    )
+    const client = new ResilientRpcClient(['https://a'], {
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      requestTimeoutMs: 1000,
+      maxAttempts: 2,
+    })
+
+    const result = settled(client.execute(request()))
+    await vi.runAllTimersAsync()
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(result.status).toBe('rejected')
+    expect(result.value.message).toBe('RPC request timed out after 1000 ms')
+  })
+
+  test('a 200 response that is not JSON fails over to the next endpoint and cools the endpoint down', async () => {
+    const { fetch, calls } = makeFetch(({ url, body }) =>
+      url === 'https://a'
+        ? new Response('<html>Too busy</html>', {
+            status: 200,
+            headers: { 'Content-Type': 'text/html' },
+          })
+        : echo(JSON.stringify(body))
+    )
+    const client = new ResilientRpcClient(['https://a', 'https://b'], {
+      fetch,
+    })
+
+    const first = settled(client.execute(request()))
+    await vi.advanceTimersByTimeAsync(50)
+    expect(first.status).toBe('fulfilled')
+    expect(calls.map(({ url }) => url)).toEqual(['https://a', 'https://b'])
+
+    // The first endpoint is cooling down, so the next batch skips it.
+    const second = settled(client.execute(request()))
+    await vi.advanceTimersByTimeAsync(50)
+    expect(second.status).toBe('fulfilled')
+    expect(calls.map(({ url }) => url)).toEqual([
+      'https://a',
+      'https://b',
+      'https://b',
+    ])
+  })
+
+  test('a 200 response that is never JSON rejects after maxAttempts sends', async () => {
+    const { fetch, calls } = makeFetch(
+      () => new Response('<html>Too busy</html>', { status: 200 })
+    )
+    const client = new ResilientRpcClient(['https://a', 'https://b'], {
+      fetch,
+      maxAttempts: 3,
+    })
+
+    const result = settled(client.execute(request()))
+    await vi.runAllTimersAsync()
+    expect(calls).toHaveLength(3)
+    expect(result.status).toBe('rejected')
+    expect(result.value.message).toMatch(/^RPC response was not valid JSON: /)
+  })
+
   test.each([400, 403, 500])('%d rejects at once', async (status) => {
     const { fetch, calls } = makeFetch(() => statusResponse(status))
     const client = new ResilientRpcClient(['https://a', 'https://b'], {
@@ -562,6 +712,21 @@ describe('broadcasts', () => {
     expect(calls).toHaveLength(1)
     expect(result.status).toBe('rejected')
     expect(result.value.message).toBe('Bad status on response: 502')
+  })
+
+  test('a broadcast is not retried on a 200 response that is not JSON', async () => {
+    const { fetch, calls } = makeFetch(
+      () => new Response('<html>Too busy</html>', { status: 200 })
+    )
+    const client = new ResilientRpcClient(['https://a', 'https://b'], {
+      fetch,
+    })
+
+    const result = settled(client.execute(request('broadcast_tx_sync')))
+    await vi.runAllTimersAsync()
+    expect(calls).toHaveLength(1)
+    expect(result.status).toBe('rejected')
+    expect(result.value.message).toMatch(/^RPC response was not valid JSON: /)
   })
 
   test('a broadcast is not retried on a network error', async () => {

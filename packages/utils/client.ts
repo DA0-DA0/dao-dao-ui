@@ -22,13 +22,7 @@ import {
   osmosis,
 } from '@dao-dao/types/protobuf'
 
-import {
-  getLcdForChainId,
-  getRpcForChainId,
-  getRpcsForChainId,
-  isSecretNetwork,
-} from './chain'
-import { retry } from './misc'
+import { getLcdForChainId, getRpcsForChainId, isSecretNetwork } from './chain'
 import { ResilientRpcClient } from './rpc'
 import { SecretCosmWasmClient } from './secret'
 
@@ -179,15 +173,16 @@ export const stargateClientRouter = new ChainClientRouter({
 
 /*
  * Factory function to make routers that connect to an RPC client with specific
- * protobufs loaded.
+ * protobufs loaded. Queries go through the chain's shared Comet client, so they
+ * share its batching, rate-limit backoff and endpoint failover.
  */
 const makeProtoRpcClientRouter = <T, K extends keyof T>(
   protoBundle: {
     ClientFactory: {
       createRPCQueryClient: ({
-        rpcEndpoint,
+        cometClient,
       }: {
-        rpcEndpoint: string
+        cometClient: CometClient
       }) => Promise<T>
     }
   },
@@ -195,15 +190,11 @@ const makeProtoRpcClientRouter = <T, K extends keyof T>(
 ): ChainClientRouter<T[K], never> =>
   new ChainClientRouter({
     handleConnect: async (chainId: string) =>
-      retry(
-        10,
-        async (attempt) =>
-          (
-            await protoBundle.ClientFactory.createRPCQueryClient({
-              rpcEndpoint: getRpcForChainId(chainId, attempt - 1),
-            })
-          )[key]
-      ),
+      (
+        await protoBundle.ClientFactory.createRPCQueryClient({
+          cometClient: await getCometClientForChainId(chainId),
+        })
+      )[key],
   })
 
 /*
@@ -286,18 +277,10 @@ export const feemarketProtoRpcClientRouter = makeProtoRpcClientRouter(
 /*
  * Router for connecting to an RPC client with BitSong protobufs.
  */
-export const bitsongProtoRpcClientRouter = new ChainClientRouter({
-  handleConnect: async (chainId: string) =>
-    retry(
-      10,
-      async (attempt) =>
-        (
-          await bitsong.ClientFactory.createRPCQueryClient({
-            rpcEndpoint: getRpcForChainId(chainId, attempt - 1),
-          })
-        ).bitsong
-    ),
-})
+export const bitsongProtoRpcClientRouter = makeProtoRpcClientRouter(
+  bitsong,
+  'bitsong'
+)
 
 /**
  * Get CosmWasmClient for the appropriate chain.

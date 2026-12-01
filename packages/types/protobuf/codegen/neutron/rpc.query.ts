@@ -1,11 +1,20 @@
-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
 import { QueryClient } from "@cosmjs/stargate";
 export const createRPCQueryClient = async ({
-  rpcEndpoint
+  rpcEndpoint,
+  cometClient
 }: {
   rpcEndpoint: string | HttpEndpoint;
+  cometClient?: never;
+} | {
+  rpcEndpoint?: never;
+  /**
+   * An already connected client to query through, such as one that shares a
+   * resilient transport, used instead of connecting to an endpoint.
+   */
+  cometClient: CometClient;
 }) => {
-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
+  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
   const client = new QueryClient(tmClient);
   return {
     cosmos: {

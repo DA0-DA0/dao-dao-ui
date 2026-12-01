@@ -38,6 +38,13 @@ Sometimes definitions need to be manually fixed due to bugs and other
 discrepancies. There is a patch file that records these modifications in
 `protobuf/patches.diff`.
 
+One of these patches lets every generated `createRPCQueryClient` (in each
+`protobuf/codegen/*/rpc.query.ts`) take an already connected `cometClient`
+instead of an `rpcEndpoint`. The protobuf client routers in
+`@dao-dao/utils` rely on it to send their queries through each chain's shared
+RPC transport, which batches requests and backs off and fails over when an
+endpoint is rate-limited.
+
 To update the patch file when new changes are made:
 
 1. Commit the changes so that the current branch is up-to-date with the desired

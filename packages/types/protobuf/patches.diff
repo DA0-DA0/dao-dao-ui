@@ -1,3 +1,143 @@
+diff --git b/packages/types/protobuf/codegen/OmniFlix/rpc.query.ts a/packages/types/protobuf/codegen/OmniFlix/rpc.query.ts
+index 9a7015759..e6f59785b 100644
+--- b/packages/types/protobuf/codegen/OmniFlix/rpc.query.ts
++++ a/packages/types/protobuf/codegen/OmniFlix/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/Switcheo/rpc.query.ts a/packages/types/protobuf/codegen/Switcheo/rpc.query.ts
+index 45d256ce0..c52ebbfc8 100644
+--- b/packages/types/protobuf/codegen/Switcheo/rpc.query.ts
++++ a/packages/types/protobuf/codegen/Switcheo/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/alliance/rpc.query.ts a/packages/types/protobuf/codegen/alliance/rpc.query.ts
+index 5b1ec6a9e..b690bcb9e 100644
+--- b/packages/types/protobuf/codegen/alliance/rpc.query.ts
++++ a/packages/types/protobuf/codegen/alliance/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     alliance: {
+diff --git b/packages/types/protobuf/codegen/bitsong/rpc.query.ts a/packages/types/protobuf/codegen/bitsong/rpc.query.ts
+index 23ff1b423..1941b41bc 100644
+--- b/packages/types/protobuf/codegen/bitsong/rpc.query.ts
++++ a/packages/types/protobuf/codegen/bitsong/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     bitsong: {
+diff --git b/packages/types/protobuf/codegen/circle/rpc.query.ts a/packages/types/protobuf/codegen/circle/rpc.query.ts
+index 4de7815ea..36d84ca0a 100644
+--- b/packages/types/protobuf/codegen/circle/rpc.query.ts
++++ a/packages/types/protobuf/codegen/circle/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     circle: {
 diff --git b/packages/types/protobuf/codegen/cosmos/authz/v1beta1/tx.ts a/packages/types/protobuf/codegen/cosmos/authz/v1beta1/tx.ts
 index 1dc291f1a..a90db9057 100644
 --- b/packages/types/protobuf/codegen/cosmos/authz/v1beta1/tx.ts
@@ -58,6 +198,62 @@ index 73a7a91b4..dbe313ffe 100644
      }
      if (message.initialDeposit) {
        obj.initial_deposit = message.initialDeposit.map(e => e ? Coin.toAmino(e, useInterfaces) : undefined);
+diff --git b/packages/types/protobuf/codegen/cosmos/rpc.query.ts a/packages/types/protobuf/codegen/cosmos/rpc.query.ts
+index 1fdb1dc7b..44f14c78b 100644
+--- b/packages/types/protobuf/codegen/cosmos/rpc.query.ts
++++ a/packages/types/protobuf/codegen/cosmos/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/cosmwasm/rpc.query.ts a/packages/types/protobuf/codegen/cosmwasm/rpc.query.ts
+index 7d9a9b83b..54526b794 100644
+--- b/packages/types/protobuf/codegen/cosmwasm/rpc.query.ts
++++ a/packages/types/protobuf/codegen/cosmwasm/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
 diff --git b/packages/types/protobuf/codegen/cosmwasm/wasm/v1/types.ts a/packages/types/protobuf/codegen/cosmwasm/wasm/v1/types.ts
 index 2a9a61c38..2643bcdc4 100644
 --- b/packages/types/protobuf/codegen/cosmwasm/wasm/v1/types.ts
@@ -101,6 +297,202 @@ index 2a9a61c38..2643bcdc4 100644
      return obj;
    },
    fromAminoMsg(object: ParamsAminoMsg): Params {
+diff --git b/packages/types/protobuf/codegen/elys/rpc.query.ts a/packages/types/protobuf/codegen/elys/rpc.query.ts
+index 0d6cc4670..b686d5cfd 100644
+--- b/packages/types/protobuf/codegen/elys/rpc.query.ts
++++ a/packages/types/protobuf/codegen/elys/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/feemarket/rpc.query.ts a/packages/types/protobuf/codegen/feemarket/rpc.query.ts
+index ee72f5388..f82bf3e49 100644
+--- b/packages/types/protobuf/codegen/feemarket/rpc.query.ts
++++ a/packages/types/protobuf/codegen/feemarket/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/gaia/rpc.query.ts a/packages/types/protobuf/codegen/gaia/rpc.query.ts
+index cc8c0b389..90c7f42ac 100644
+--- b/packages/types/protobuf/codegen/gaia/rpc.query.ts
++++ a/packages/types/protobuf/codegen/gaia/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/ibc/rpc.query.ts a/packages/types/protobuf/codegen/ibc/rpc.query.ts
+index d77e503a3..6f8e2825b 100644
+--- b/packages/types/protobuf/codegen/ibc/rpc.query.ts
++++ a/packages/types/protobuf/codegen/ibc/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/interchain_security/rpc.query.ts a/packages/types/protobuf/codegen/interchain_security/rpc.query.ts
+index 15d5028a5..5b2b29008 100644
+--- b/packages/types/protobuf/codegen/interchain_security/rpc.query.ts
++++ a/packages/types/protobuf/codegen/interchain_security/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/juno/rpc.query.ts a/packages/types/protobuf/codegen/juno/rpc.query.ts
+index c056eb8fd..3cce501c7 100644
+--- b/packages/types/protobuf/codegen/juno/rpc.query.ts
++++ a/packages/types/protobuf/codegen/juno/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/kujira/rpc.query.ts a/packages/types/protobuf/codegen/kujira/rpc.query.ts
+index a7c8e57b3..94ac93b08 100644
+--- b/packages/types/protobuf/codegen/kujira/rpc.query.ts
++++ a/packages/types/protobuf/codegen/kujira/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
 diff --git b/packages/types/protobuf/codegen/neutron/client.ts a/packages/types/protobuf/codegen/neutron/client.ts
 index 3cc3695bf..2f6bf782a 100644
 --- b/packages/types/protobuf/codegen/neutron/client.ts
@@ -133,6 +525,62 @@ index 3cc3695bf..2f6bf782a 100644
  export const getSigningNeutronClientOptions = ({
    defaultTypes = defaultRegistryTypes
  }: {
+diff --git b/packages/types/protobuf/codegen/neutron/rpc.query.ts a/packages/types/protobuf/codegen/neutron/rpc.query.ts
+index 2b3bb91da..75b628683 100644
+--- b/packages/types/protobuf/codegen/neutron/rpc.query.ts
++++ a/packages/types/protobuf/codegen/neutron/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/noble/rpc.query.ts a/packages/types/protobuf/codegen/noble/rpc.query.ts
+index 00d067ffb..4d4f77e77 100644
+--- b/packages/types/protobuf/codegen/noble/rpc.query.ts
++++ a/packages/types/protobuf/codegen/noble/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
 diff --git b/packages/types/protobuf/codegen/osmosis/concentratedliquidity/v1beta1/tx.ts a/packages/types/protobuf/codegen/osmosis/concentratedliquidity/v1beta1/tx.ts
 index a4296ce65..e264c016b 100644
 --- b/packages/types/protobuf/codegen/osmosis/concentratedliquidity/v1beta1/tx.ts
@@ -168,6 +616,34 @@ index a644c0f74..9bce95dea 100644
      return obj;
    },
    fromAminoMsg(object: ModuleRouteAminoMsg): ModuleRoute {
+diff --git b/packages/types/protobuf/codegen/osmosis/rpc.query.ts a/packages/types/protobuf/codegen/osmosis/rpc.query.ts
+index 646b45f39..3a86c8bb4 100644
+--- b/packages/types/protobuf/codegen/osmosis/rpc.query.ts
++++ a/packages/types/protobuf/codegen/osmosis/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
 diff --git b/packages/types/protobuf/codegen/osmosis/tokenfactory/v1beta1/params.ts a/packages/types/protobuf/codegen/osmosis/tokenfactory/v1beta1/params.ts
 index 213d94f0e..55b9e2ee2 100644
 --- b/packages/types/protobuf/codegen/osmosis/tokenfactory/v1beta1/params.ts
@@ -181,6 +657,90 @@ index 213d94f0e..55b9e2ee2 100644
      return obj;
    },
    fromAminoMsg(object: ParamsAminoMsg): Params {
+diff --git b/packages/types/protobuf/codegen/pryzm/rpc.query.ts a/packages/types/protobuf/codegen/pryzm/rpc.query.ts
+index 2bfd0c295..3cce861d5 100644
+--- b/packages/types/protobuf/codegen/pryzm/rpc.query.ts
++++ a/packages/types/protobuf/codegen/pryzm/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/pstake/rpc.query.ts a/packages/types/protobuf/codegen/pstake/rpc.query.ts
+index 059eb0f34..ecf6f2121 100644
+--- b/packages/types/protobuf/codegen/pstake/rpc.query.ts
++++ a/packages/types/protobuf/codegen/pstake/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/publicawesome/rpc.query.ts a/packages/types/protobuf/codegen/publicawesome/rpc.query.ts
+index 64e76ccf8..4ddecd886 100644
+--- b/packages/types/protobuf/codegen/publicawesome/rpc.query.ts
++++ a/packages/types/protobuf/codegen/publicawesome/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
 diff --git b/packages/types/protobuf/codegen/regen/data/v1/tx.ts a/packages/types/protobuf/codegen/regen/data/v1/tx.ts
 index eb4e14ba3..af83becfe 100644
 --- b/packages/types/protobuf/codegen/regen/data/v1/tx.ts
@@ -203,6 +763,34 @@ index 4199e50b5..fd7785125 100644
  import { Timestamp } from "../../../google/protobuf/timestamp";
  import { BinaryReader, BinaryWriter } from "../../../binary";
  import { toTimestamp, fromTimestamp } from "../../../helpers";
+diff --git b/packages/types/protobuf/codegen/regen/rpc.query.ts a/packages/types/protobuf/codegen/regen/rpc.query.ts
+index ff22cb784..540c1cd70 100644
+--- b/packages/types/protobuf/codegen/regen/rpc.query.ts
++++ a/packages/types/protobuf/codegen/regen/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
 diff --git b/packages/types/protobuf/codegen/secret/compute/v1beta1/query.rpc.Query.ts a/packages/types/protobuf/codegen/secret/compute/v1beta1/query.rpc.Query.ts
 index a1a896a5e..264b5385f 100644
 --- b/packages/types/protobuf/codegen/secret/compute/v1beta1/query.rpc.Query.ts
@@ -283,6 +871,34 @@ index cefd5a01c..9617817a2 100644
        return queryService.registrationKey(request, useInterfaces);
      },
      encryptedSeed(request: QueryEncryptedSeedRequest, useInterfaces: boolean = true): Promise<QueryEncryptedSeedResponse> {
+diff --git b/packages/types/protobuf/codegen/secret/rpc.query.ts a/packages/types/protobuf/codegen/secret/rpc.query.ts
+index 56514336a..69a46ca6e 100644
+--- b/packages/types/protobuf/codegen/secret/rpc.query.ts
++++ a/packages/types/protobuf/codegen/secret/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
 diff --git b/packages/types/protobuf/codegen/slinky/marketmap/v1/market.ts a/packages/types/protobuf/codegen/slinky/marketmap/v1/market.ts
 index b2d5c2380..2025c3fab 100644
 --- b/packages/types/protobuf/codegen/slinky/marketmap/v1/market.ts
@@ -298,3 +914,59 @@ index b2d5c2380..2025c3fab 100644
        });
      }
      return obj;
+diff --git b/packages/types/protobuf/codegen/slinky/rpc.query.ts a/packages/types/protobuf/codegen/slinky/rpc.query.ts
+index ef60dad1b..4c09097f9 100644
+--- b/packages/types/protobuf/codegen/slinky/rpc.query.ts
++++ a/packages/types/protobuf/codegen/slinky/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
+diff --git b/packages/types/protobuf/codegen/umee/rpc.query.ts a/packages/types/protobuf/codegen/umee/rpc.query.ts
+index 4e17f2348..bfc321b3f 100644
+--- b/packages/types/protobuf/codegen/umee/rpc.query.ts
++++ a/packages/types/protobuf/codegen/umee/rpc.query.ts
+@@ -1,11 +1,20 @@
+-import { Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
++import { CometClient, Tendermint34Client, HttpEndpoint } from "@cosmjs/tendermint-rpc";
+ import { QueryClient } from "@cosmjs/stargate";
+ export const createRPCQueryClient = async ({
+-  rpcEndpoint
++  rpcEndpoint,
++  cometClient
+ }: {
+   rpcEndpoint: string | HttpEndpoint;
++  cometClient?: never;
++} | {
++  rpcEndpoint?: never;
++  /**
++   * An already connected client to query through, such as one that shares a
++   * resilient transport, used instead of connecting to an endpoint.
++   */
++  cometClient: CometClient;
+ }) => {
+-  const tmClient = await Tendermint34Client.connect(rpcEndpoint);
++  const tmClient = cometClient ?? await Tendermint34Client.connect(rpcEndpoint!);
+   const client = new QueryClient(tmClient);
+   return {
+     cosmos: {
