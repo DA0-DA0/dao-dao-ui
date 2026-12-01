@@ -6,6 +6,7 @@ import {
   chainQueries,
   daoPreProposeApprovalMultipleQueries,
   queryClientAtom,
+  seedProposalQueriesFromList,
 } from '@dao-dao/state'
 import {
   CheckedDepositInfo,
@@ -90,6 +91,16 @@ export const reverseProposalInfosSelector: (
       ).proposals
 
       const queryClient = get(queryClientAtom)
+
+      // The list already contains each proposal, so seed the per-proposal
+      // queries that the proposal lines use instead of fetching each again.
+      seedProposalQueriesFromList(queryClient.queryClient, {
+        chainId,
+        contractAddress: proposalModuleAddress,
+        type: 'multiple',
+        proposals: proposalResponses,
+      })
+
       const timestamps = await Promise.all(
         proposalResponses.map(({ proposal: { start_height }, ...response }) =>
           // Indexer returns createdAt, so check its existence and fetch from

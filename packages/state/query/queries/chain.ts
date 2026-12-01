@@ -43,6 +43,7 @@ import {
   feemarketProtoRpcClientRouter,
   getAllRpcResponse,
   getChainForChainId,
+  getCometClientForChainId,
   getCosmWasmClientForChainId,
   getNativeTokenForChainId,
   ibcProtoRpcClientRouter,
@@ -198,6 +199,21 @@ export const isAddressModule = async (
     // Rethrow other errors.
     throw err
   }
+}
+
+/**
+ * Fetch the earliest block height the chain's RPC node can serve, from its
+ * status. Pruned nodes return a recent height here and fail every block lookup
+ * below it. Returns 1 if the node does not report an earliest height.
+ */
+export const fetchEarliestBlockHeight = async ({
+  chainId,
+}: {
+  chainId: string
+}): Promise<number> => {
+  const client = await getCometClientForChainId(chainId)
+  const { syncInfo } = await client.status()
+  return syncInfo.earliestBlockHeight || 1
 }
 
 /**
@@ -1538,20 +1554,50 @@ export const chainQueries = {
     }),
   /**
    * Fetch the timestamp for a block, optionally a specific height, or the
-   * latest block. Returns undefined if the block is not found. Transient RPC
-   * errors (rate limits, gateway and network errors) are rethrown so that they
-   * are not mistaken for a missing block.
+   * latest block. Returns undefined if the block is not found, without a block
+   * lookup when the height is below the node's earliest available height.
+   * Transient RPC errors (rate limits, gateway and network errors) are rethrown
+   * so that they are not mistaken for a missing block.
    */
   blockTimestampSafe: (options: Parameters<typeof fetchBlockTimestamp>[1]) =>
     queryOptions({
       queryKey: ['chain', 'blockTimestampSafe', options],
-      queryFn: (ctx) =>
-        fetchBlockTimestamp(ctx.client, options).catch((error) => {
+      queryFn: async (ctx) => {
+        // Skip the lookup when the node has already pruned this block, since
+        // it would always fail. If the node status is unavailable, look the
+        // block up anyway.
+        if (options.height !== undefined) {
+          const earliestHeight = await ctx.client
+            .fetchQuery(
+              chainQueries.earliestBlockHeight({
+                chainId: options.chainId,
+              })
+            )
+            .catch(() => undefined)
+          if (earliestHeight !== undefined && options.height < earliestHeight) {
+            return undefined
+          }
+        }
+
+        return fetchBlockTimestamp(ctx.client, options).catch((error) => {
           if (isTransientRpcError(error)) {
             throw error
           }
           return undefined
-        }),
+        })
+      },
+    }),
+  /**
+   * Fetch the earliest block height the chain's RPC node can serve. Cached for
+   * 5 minutes since pruned nodes raise it gradually.
+   */
+  earliestBlockHeight: (
+    options: Parameters<typeof fetchEarliestBlockHeight>[0]
+  ) =>
+    queryOptions({
+      queryKey: ['chain', 'earliestBlockHeight', options],
+      queryFn: () => fetchEarliestBlockHeight(options),
+      staleTime: 5 * 60 * 1000,
     }),
   /**
    * Fetch the balance for a given address and denom.
