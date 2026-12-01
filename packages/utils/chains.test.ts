@@ -83,6 +83,19 @@ test('Osmosis and Cosmos Hub mainnet are not indexed in any mode', () => {
   }
 })
 
+test('Oraichain mainnet does not use an indexer', () => {
+  expect(getSupportedChainConfig(ChainId.OraichainMainnet)?.indexer).toBe(
+    SupportedChainIndexerMode.None
+  )
+  expect(
+    chainIsIndexed(
+      ChainId.OraichainMainnet,
+      SupportedChainIndexerMode.Tx,
+      SupportedChainIndexerMode.All
+    )
+  ).toBe(false)
+})
+
 test('Kujira, BitSong and OmniFlix Hub are not supported chains', () => {
   for (const chainId of [
     ChainId.KujiraMainnet,

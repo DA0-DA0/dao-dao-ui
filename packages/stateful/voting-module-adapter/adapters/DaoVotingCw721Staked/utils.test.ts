@@ -23,6 +23,7 @@ test('members cannot be listed on chains without an indexer', () => {
     ChainId.CosmosHubMainnet,
     ChainId.JunoMainnet,
     ChainId.NeutronMainnet,
+    ChainId.OraichainMainnet,
   ]) {
     expect(canListCw721StakedMembers(chainId)).toBe(false)
   }

@@ -201,7 +201,7 @@ const BASE_SUPPORTED_CHAINS: Omit<
         chainId: ChainId.OraichainMainnet,
         name: 'oraichain',
         mainnet: true,
-        indexer: SupportedChainIndexerMode.Tx,
+        indexer: SupportedChainIndexerMode.None,
         overrideChainImageUrl: '/chains/oraichain.svg',
         accentColor: '#ffffff',
         factoryContractAddress:
