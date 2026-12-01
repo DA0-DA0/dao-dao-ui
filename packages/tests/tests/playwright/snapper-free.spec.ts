@@ -60,10 +60,37 @@ const test = base.extend<{
         } catch {
           /* Not JSON. */
         }
-        const fixture =
+        const fixtureFor = (body: unknown) =>
           (priceScenario && pricingFixtureResponse(url, body, priceScenario)) ||
           (transferScenario &&
             transferFixtureResponse(url, body, transferScenario))
+        // The app batches JSON-RPC calls, so a batch can mix fixture calls
+        // with calls that go to the real endpoint. Answer the fixture calls
+        // and send only the others on.
+        if (Array.isArray(body)) {
+          const fixtures = body.map(fixtureFor)
+          if (!fixtures.some(Boolean)) return route.continue()
+          const rest = body.filter((_, i) => !fixtures[i])
+          const restResults: unknown[] = []
+          if (rest.length) {
+            const response = await route.fetch({
+              postData: JSON.stringify(rest),
+            })
+            if (!response.ok()) return route.fulfill({ response })
+            const json = await response.json()
+            restResults.push(...(Array.isArray(json) ? json : [json]))
+          }
+          return route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            headers: { 'access-control-allow-origin': '*' },
+            body: JSON.stringify([
+              ...fixtures.flatMap((fixture) => (fixture ? [fixture.body] : [])),
+              ...restResults,
+            ]),
+          })
+        }
+        const fixture = fixtureFor(body)
         if (fixture)
           return route.fulfill({
             status: fixture.status,
