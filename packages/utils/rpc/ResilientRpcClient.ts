@@ -38,9 +38,9 @@ export type ResilientRpcClientOptions = {
    */
   maxRetryAfterMs: number
   /**
-   * How long one HTTP request may take before it is aborted and treated like
-   * a network error. Without it, a request that never answers would hold a
-   * concurrency slot forever.
+   * How long one HTTP request, including reading its response body, may take
+   * before it is aborted and treated like a network error. Without it, a
+   * request that never answers would hold a concurrency slot forever.
    */
   requestTimeoutMs: number
   /**
@@ -109,8 +109,10 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * - Calls are batched: a batch is sent when it reaches `batchSizeLimit` calls
  *   or `dispatchIntervalMs` after its first call was queued.
  * - At most `maxConcurrentRequests` HTTP requests are in flight at once, and
- *   each is aborted after `requestTimeoutMs`.
- * - HTTP 429, 502, 503, 504, network errors and timeouts cool the endpoint down
+ *   each is aborted if it has not been answered and its body read within
+ *   `requestTimeoutMs`.
+ * - HTTP 429, 502, 503, 504, network errors, timeouts and HTTP 200 responses
+ *   whose body is not JSON cool the endpoint down
  *   (honouring `Retry-After` when readable, otherwise exponential backoff with
  *   jitter) and send the batch to the next endpoint that is not cooling down.
  *   When every endpoint is cooling down, the batch waits for the first one to
@@ -118,7 +120,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  *   error, e.g. `Bad status on response: 429`.
  * - Any other HTTP status of 400 or above rejects the batch immediately.
  * - A JSON-RPC error in an HTTP 200 response rejects only that call, with the
- *   same message format as cosmjs, and is never retried.
+ *   same message format as cosmjs, and is never retried. An error without a
+ *   request ID (such as a parse error) rejects every call it did not answer
+ *   with that error.
  * - Broadcasts (`broadcast_tx_*`) are sent alone and retried only on 429,
  *   where the node certainly did not process them, so a transaction is never
  *   submitted twice.
@@ -253,65 +257,88 @@ export class ResilientRpcClient implements RpcClient {
     for (let attempt = 1; attempt <= this.options.maxAttempts; attempt++) {
       const endpoint = await this.nextEndpoint()
 
-      let response: Response
+      // One deadline covers both the request and reading the response body,
+      // so neither a silent endpoint nor a stalled body can hold a request
+      // slot forever.
+      const timeoutMessage = `RPC request timed out after ${this.options.requestTimeoutMs} ms`
       const abortController = new AbortController()
       let timedOut = false
-      const timeout = setTimeout(() => {
-        timedOut = true
-        abortController.abort()
-      }, this.options.requestTimeoutMs)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          timedOut = true
+          reject(new Error(timeoutMessage))
+          abortController.abort()
+        }, this.options.requestTimeoutMs)
+      })
+
       try {
-        response = await this.options.fetch(endpoint.url, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body,
-          signal: abortController.signal,
-        })
-      } catch (error) {
-        lastError = timedOut
-          ? new Error(
-              `RPC request timed out after ${this.options.requestTimeoutMs} ms`
-            )
-          : error
-        this.markFailure(endpoint)
-        // A broadcast may have reached the node, so do not send it again.
-        if (broadcast) {
+        let response: Response
+        try {
+          response = await Promise.race([
+            this.options.fetch(endpoint.url, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+              },
+              body,
+              signal: abortController.signal,
+            }),
+            deadline,
+          ])
+        } catch (error) {
+          lastError = timedOut ? new Error(timeoutMessage) : error
+          this.markFailure(endpoint)
+          // A broadcast may have reached the node, so do not send it again.
+          if (broadcast) {
+            break
+          }
+          continue
+        }
+
+        if (RETRYABLE_STATUSES.includes(response.status)) {
+          lastError = new BadStatusError(response.status)
+          this.markFailure(endpoint, response.headers?.get?.('retry-after'))
+          // Only a 429 guarantees the node did not process a broadcast.
+          if (broadcast && response.status !== 429) {
+            break
+          }
+          continue
+        }
+
+        if (response.status >= 400) {
+          lastError = new BadStatusError(response.status)
           break
         }
-        continue
+
+        let raw: unknown
+        try {
+          raw = await Promise.race([response.json(), deadline])
+        } catch (error) {
+          // A stalled body or a body that is not JSON (such as an HTML error
+          // page from a proxy) means the endpoint is not serving JSON-RPC
+          // right now, so treat it like a network error and fail over.
+          lastError = timedOut
+            ? new Error(timeoutMessage)
+            : new Error(
+                `RPC response was not valid JSON: ${
+                  error instanceof Error ? error.message : String(error)
+                }`
+              )
+          this.markFailure(endpoint)
+          // A broadcast may have reached the node, so do not send it again.
+          if (broadcast) {
+            break
+          }
+          continue
+        }
+
+        endpoint.failures = 0
+        this.settle(batch, raw)
+        return
       } finally {
-        clearTimeout(timeout)
+        clearTimeout(timer)
       }
-
-      if (RETRYABLE_STATUSES.includes(response.status)) {
-        lastError = new BadStatusError(response.status)
-        this.markFailure(endpoint, response.headers?.get?.('retry-after'))
-        // Only a 429 guarantees the node did not process a broadcast.
-        if (broadcast && response.status !== 429) {
-          break
-        }
-        continue
-      }
-
-      if (response.status >= 400) {
-        lastError = new BadStatusError(response.status)
-        break
-      }
-
-      endpoint.failures = 0
-
-      let raw: unknown
-      try {
-        raw = await response.json()
-      } catch (error) {
-        lastError = error
-        break
-      }
-
-      this.settle(batch, raw)
-      return
     }
 
     batch.forEach(({ reject }) => reject(lastError))
@@ -328,6 +355,17 @@ export class ResilientRpcClient implements RpcClient {
       error?: unknown
     }[]
 
+    // An error that applies to the whole request, such as a parse error, has
+    // no request ID.
+    const requestError = elements.find(
+      (element) =>
+        !!element &&
+        typeof element === 'object' &&
+        (element.id === null || element.id === undefined) &&
+        element.error !== undefined &&
+        element.error !== null
+    )
+
     for (const { request, resolve, reject } of batch) {
       const element = elements.find(
         (element) =>
@@ -335,11 +373,14 @@ export class ResilientRpcClient implements RpcClient {
       )
       if (!element) {
         reject(
-          new Error(
-            `RPC response did not contain a result for request ID ${JSON.stringify(
-              request.id
-            )}.`
-          )
+          requestError
+            ? // Same format as cosmjs, which error matching depends on.
+              new Error(JSON.stringify(requestError.error))
+            : new Error(
+                `RPC response did not contain a result for request ID ${JSON.stringify(
+                  request.id
+                )}.`
+              )
         )
       } else if (element.error !== undefined && element.error !== null) {
         // Same format as cosmjs, which error matching depends on.
