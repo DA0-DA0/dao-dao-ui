@@ -131,6 +131,10 @@ export const pricingFixtureResponse = (
       '/cosmos.staking.v1beta1.Query/DelegatorDelegations',
       '/cosmos.staking.v1beta1.Query/DelegatorUnbondingDelegations',
       '/cosmos.distribution.v1beta1.Query/DelegationTotalRewards',
+      // No live governance proposals: their metadata links are fetched from
+      // third-party sites, which makes the page depend on live chain data.
+      '/cosmos.gov.v1.Query/Proposals',
+      '/cosmos.gov.v1beta1.Query/Proposals',
     ].includes(path)
   )
     data = new Uint8Array()
