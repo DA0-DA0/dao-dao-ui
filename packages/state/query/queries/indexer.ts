@@ -1,6 +1,7 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 
 import { IndexerFormulaType } from '@dao-dao/types'
+import { CommonError } from '@dao-dao/utils'
 
 import {
   QueryIndexerOptions,
@@ -11,13 +12,29 @@ import {
 } from '../../indexer'
 
 /**
- * Check whether or not the indexer is caught up.
+ * Check whether or not the indexer is caught up. If the up status cannot be
+ * loaded (e.g. the indexer is unreachable), the indexer is treated as behind so
+ * callers with a chain query fallback use it, and the result is cached like any
+ * other up status instead of being refetched on every indexer query. Use
+ * `queryIndexerUpStatus` directly to surface the real error.
  */
 export const isIndexerCaughtUp = async ({
   chainId,
 }: {
   chainId: string
-}): Promise<boolean> => (await queryIndexerUpStatus({ chainId })).caughtUp
+}): Promise<boolean> => {
+  try {
+    return (await queryIndexerUpStatus({ chainId })).caughtUp
+  } catch (err) {
+    // Preserve the no indexer error so callers know not to query the indexer.
+    if (err instanceof Error && err.message === CommonError.NoIndexerForChain) {
+      throw err
+    }
+
+    console.error(err)
+    return false
+  }
+}
 
 export type FetchIndexerQueryOptions = QueryIndexerOptions & {
   /**

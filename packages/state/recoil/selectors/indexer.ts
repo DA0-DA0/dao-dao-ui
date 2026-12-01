@@ -52,43 +52,19 @@ export const queryIndexerSelector = selectorFamily<any, QueryIndexerParams>({
         return null
       }
 
-      try {
-        const indexerUp = get(
-          indexerUpStatusSelector({
+      // If indexer is behind (or its up status cannot be loaded) and there is
+      // a fallback, return null so the caller uses its chain query.
+      if (!options.noFallback) {
+        const caughtUp = get(
+          indexerCaughtUpSelector({
             chainId: options.chainId,
-            // Don't refresh this automatically on a period, since some
-            // selectors that are not cached will use this, and they will cause
-            // annoying flickering in the UI. Ideally, we replace all
-            // `useRecoilValue` blocking hooks with `useCachedLoadingWithError`
-            // hooks that cache data during updates. Once that happens, we can
-            // remove this. But that might not happen for a while...
-            noRefresh: true,
             // Manually refresh.
             id: options.id,
           })
         )
-
-        // If indexer is behind and there is a fallback, return null.
-        if (!indexerUp.caughtUp && !options.noFallback) {
+        if (!caughtUp) {
           return null
         }
-      } catch (err) {
-        // If no indexer for chain, return null.
-        if (
-          err instanceof Error &&
-          err.message === CommonError.NoIndexerForChain
-        ) {
-          return null
-        }
-
-        // Recoil throws promises when waiting for other selectors to finish,
-        // and we don't want to prevent that.
-        if (err instanceof Promise) {
-          throw err
-        }
-
-        console.error(err)
-        return null
       }
 
       try {
@@ -125,6 +101,46 @@ export const indexerUpStatusSelector = selectorFamily<
       }
 
       return await queryIndexerUpStatus(params)
+    },
+})
+
+/**
+ * Whether or not the indexer is caught up. Unlike `indexerUpStatusSelector`,
+ * this never errors: if the up status cannot be loaded (e.g. the indexer is
+ * unreachable), the indexer is treated as behind so callers with a chain query
+ * fallback use it. Recoil propagates a rejected dependency even when the
+ * dependent selector catches the error, so selectors with a fallback must use
+ * this instead of `indexerUpStatusSelector`. The result is cached per chain and
+ * refresh ID, so a failing indexer is not queried repeatedly.
+ *
+ * This does not automatically refresh on a period, since some selectors that
+ * are not cached use this, and refreshing would cause annoying flickering in
+ * the UI.
+ */
+export const indexerCaughtUpSelector = selectorFamily<
+  boolean,
+  WithChainId<{
+    /**
+     * Change this value to manually refresh.
+     */
+    id?: number
+  }>
+>({
+  key: 'indexerCaughtUp',
+  get:
+    ({ chainId }) =>
+    async () => {
+      try {
+        return (await queryIndexerUpStatus({ chainId })).caughtUp
+      } catch (err) {
+        if (
+          !(err instanceof Error) ||
+          err.message !== CommonError.NoIndexerForChain
+        ) {
+          console.error(err)
+        }
+        return false
+      }
     },
 })
 
