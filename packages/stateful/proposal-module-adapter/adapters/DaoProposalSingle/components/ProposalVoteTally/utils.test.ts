@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { ProcessedTQ, ProcessedTQType } from '@dao-dao/types'
 
-import { getThresholdCaretPosition } from './utils'
+import { getEarlyPassYesPercent, getThresholdCaretPosition } from './utils'
 
 const percent = (value: number): ProcessedTQ => ({
   type: ProcessedTQType.Percent,
@@ -163,6 +163,92 @@ describe('getThresholdCaretPosition', () => {
 
             expect(barPasses).toBe(contractPasses)
           }
+        }
+      }
+    }
+  })
+})
+
+describe('getEarlyPassYesPercent', () => {
+  test('excludes abstain from total voting power', () => {
+    // 50% threshold, 100 total power, 20 abstain: yes needs 40 to pass early.
+    expect(
+      getEarlyPassYesPercent({
+        threshold: percent(50),
+        totalVotingPower: 100,
+        abstainVotes: 20,
+      })
+    ).toBeCloseTo(40)
+  })
+
+  test('uses 50% for a majority threshold', () => {
+    expect(
+      getEarlyPassYesPercent({
+        threshold: majority,
+        totalVotingPower: 200,
+        abstainVotes: 0,
+      })
+    ).toBe(50)
+  })
+
+  test('is undefined when it cannot pass early', () => {
+    // Absolute counts do not apply to quorum thresholds.
+    expect(
+      getEarlyPassYesPercent({
+        threshold: absolute(10),
+        totalVotingPower: 100,
+        abstainVotes: 0,
+      })
+    ).toBeUndefined()
+    // No voting power.
+    expect(
+      getEarlyPassYesPercent({
+        threshold: percent(50),
+        totalVotingPower: 0,
+        abstainVotes: 0,
+      })
+    ).toBeUndefined()
+    // Everyone abstained, which always fails.
+    expect(
+      getEarlyPassYesPercent({
+        threshold: percent(50),
+        totalVotingPower: 100,
+        abstainVotes: 100,
+      })
+    ).toBeUndefined()
+  })
+
+  // dao-proposal-single ThresholdQuorum before expiration: passes when quorum
+  // is met and yes >= threshold x (total power - abstain), or, for majority,
+  // yes x 2 > total power - abstain. Yes as a share of total voting power must
+  // reach the returned percent exactly when the threshold part holds.
+  test('agrees with the contract early pass rule for every combination', () => {
+    const total = 40
+    for (const threshold of [percent(80), percent(50), percent(33), majority]) {
+      for (let abstain = 0; abstain < total; abstain++) {
+        const earlyPass = getEarlyPassYesPercent({
+          threshold,
+          totalVotingPower: total,
+          abstainVotes: abstain,
+        })
+        expect(earlyPass).toBeDefined()
+        for (let yes = 0; yes + abstain <= total; yes++) {
+          const yesScaled = Math.round((yes / total) * 100 * 1e6)
+          const earlyPassScaled = Math.round(earlyPass! * 1e6)
+
+          const contractPasses =
+            yes > 0 &&
+            (threshold.type === ProcessedTQType.Majority
+              ? yes * 2 > total - abstain
+              : yes * 100 >=
+                (total - abstain) * (threshold as { value: number }).value)
+          const hintPasses =
+            yes > 0 &&
+            (threshold.type === ProcessedTQType.Majority
+              ? yesScaled > earlyPassScaled
+              : yesScaled >= earlyPassScaled)
+
+          expect(hintPasses).toBe(contractPasses)
         }
       }
     }
