@@ -6,6 +6,7 @@ import { ProcessedTQType } from '@dao-dao/types'
 import { formatPercentOf100 } from '@dao-dao/utils'
 
 import { VotesInfo } from '../../types'
+import { getThresholdCaretPosition } from './utils'
 
 export type ProposalVoteTallyProps = {
   votesInfo: VotesInfo
@@ -63,6 +64,35 @@ export const ProposalVoteTally = ({
   const effectiveNoPercentWithoutAbstain = quorum
     ? (effectiveNoPercent / effectiveYesNoPercent) * 100
     : effectiveNoPercent
+
+  // Where to draw the threshold caret on the progress bar. Without a quorum,
+  // the contract excludes abstain votes from the percentage and majority
+  // threshold's denominator, so the caret moves down accordingly. This keeps
+  // the yes segment clearing the caret in line with `thresholdReached`.
+  const thresholdCaretPosition = getThresholdCaretPosition({
+    threshold,
+    hasQuorum: !!quorum,
+    totalVotingPower,
+    abstainVotes,
+  })
+  // Explain why the caret moved when abstain votes lower the threshold. An
+  // absolute count threshold does not exclude abstain, and with a quorum the bar
+  // already shows the ratio of yes to no votes. When all voting power abstains,
+  // the proposal fails, which the all-abstain clarification below explains.
+  const abstainExcludedFromThreshold =
+    !quorum &&
+    threshold.type !== ProcessedTQType.Absolute &&
+    abstainVotes > 0 &&
+    abstainVotes < totalVotingPower
+      ? t('info.abstainExcludedFromThreshold', {
+          context:
+            threshold.type === ProcessedTQType.Majority
+              ? 'majority'
+              : undefined,
+          abstain: formatPercentOf100(totalAbstainPercent),
+          yes: formatPercentOf100(thresholdCaretPosition),
+        })
+      : undefined
 
   // Convert various threshold types to a relevant percent to use in UI
   // elements.
@@ -129,7 +159,8 @@ export const ProposalVoteTally = ({
             // If using an absolute threshold (i.e. no quorum) and there are
             // only abstain votes cast so far, align to the right.
             alignEnd={!quorum && onlyAbstain}
-            caretPosition={effectivePercentOrMajorityValue}
+            caretPosition={thresholdCaretPosition}
+            caretTooltip={abstainExcludedFromThreshold}
             rows={[
               {
                 thickness: 10,
@@ -155,7 +186,11 @@ export const ProposalVoteTally = ({
 
           {/* Threshold config display */}
           <p className="flex flex-row items-center gap-1">
-            <Tooltip title={t('info.proposalThresholdTooltip')}>
+            <Tooltip
+              title={t('info.proposalThresholdTooltip', {
+                context: 'abstainExcluded',
+              })}
+            >
               <p className="text-text-body">{threshold.display}</p>
             </Tooltip>
 
@@ -171,6 +206,20 @@ export const ProposalVoteTally = ({
             )}
           </p>
         </div>
+
+        {/* Explain how abstain votes lower the passing threshold. */}
+        {abstainExcludedFromThreshold && (
+          <div className="flex flex-row items-start gap-1">
+            <p className="caption-text text-text-tertiary">
+              {abstainExcludedFromThreshold}
+            </p>
+            <TooltipInfoIcon
+              iconClassName="text-icon-tertiary"
+              size="sm"
+              title={t('info.abstainExcludedFromThresholdExplanation')}
+            />
+          </div>
+        )}
       </div>
 
       {/* Quorum, if present */}
@@ -314,13 +363,19 @@ export const ProposalVoteTallyLoader = ({
             <TooltipInfoIcon
               iconClassName="text-icon-tertiary"
               size="sm"
-              title={t('info.proposalThresholdTooltip')}
+              title={t('info.proposalThresholdTooltip', {
+                context: 'abstainExcluded',
+              })}
             />
           </div>
 
           {/* Threshold config display */}
           <p className="flex flex-row items-center">
-            <Tooltip title={t('info.proposalThresholdTooltip')}>
+            <Tooltip
+              title={t('info.proposalThresholdTooltip', {
+                context: 'abstainExcluded',
+              })}
+            >
               <p className="text-text-body">...</p>
             </Tooltip>
           </p>
