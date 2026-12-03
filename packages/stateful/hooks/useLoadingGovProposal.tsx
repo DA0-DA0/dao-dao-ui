@@ -11,7 +11,11 @@ import {
   LoadingData,
   ProcessedTQType,
 } from '@dao-dao/types'
-import { formatPercentOf100 } from '@dao-dao/utils'
+import {
+  formatPercentOf100,
+  isGovThresholdReached,
+  isGovVetoReached,
+} from '@dao-dao/utils'
 
 import { useQueryLoadingDataWithError } from './query'
 import { useLoadingGovProposalWalletVoteInfo } from './useLoadingGovProposalWalletVoteInfo'
@@ -95,6 +99,13 @@ export const useLoadingGovProposal = (
     ? (noWithVetoVotes / turnoutTotal) * 100
     : 0
 
+  const tallyVotes = {
+    yesVotes,
+    noVotes,
+    abstainVotes,
+    noWithVetoVotes,
+  }
+
   const votesInfo: GovProposalVotesInfo = {
     threshold: {
       type: ProcessedTQType.Percent,
@@ -132,13 +143,17 @@ export const useLoadingGovProposal = (
     totalNoWithVetoPercent: totalVotingPower
       ? (noWithVetoVotes / totalVotingPower) * 100
       : 0,
-    thresholdReached:
-      yesVotes > 0 &&
-      yesVotes >=
-        (turnoutTotal - abstainVotes) * loadingGovParams.data.threshold,
+    // Match the x/gov tally: the threshold excludes abstain votes, while the
+    // quorum and veto threshold count every vote.
+    thresholdReached: isGovThresholdReached(
+      tallyVotes,
+      loadingGovParams.data.threshold
+    ),
     quorumReached: turnoutPercent >= loadingGovParams.data.quorum * 100,
-    vetoReached:
-      turnoutNoWithVetoPercent >= loadingGovParams.data.vetoThreshold * 100,
+    vetoReached: isGovVetoReached(
+      tallyVotes,
+      loadingGovParams.data.vetoThreshold
+    ),
   }
 
   return {
