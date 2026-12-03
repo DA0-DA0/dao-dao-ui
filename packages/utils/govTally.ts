@@ -7,6 +7,9 @@
 //   vetoThreshold.
 // - Threshold excludes abstain: yes / (turnout - abstain) > threshold.
 //
+// Expedited proposals (Cosmos SDK v0.50+) use params.expedited_threshold in
+// place of params.threshold; everything else is the same.
+//
 // Both the veto and threshold checks are strictly greater than, so a vote that
 // lands exactly on the threshold does not pass, and one exactly on the veto
 // threshold is not vetoed.
@@ -61,3 +64,34 @@ export const getGovThresholdCaretPosition = (
   }
   return (thresholdPercent * (turnout - abstainVotes)) / turnout
 }
+
+/**
+ * Parse the gov v1 `expedited_threshold` param, a decimal string from 0 to 1.
+ * Chains before Cosmos SDK v0.50 do not have it and decode it as an empty
+ * string, so return undefined when it is missing or not a valid fraction.
+ */
+export const parseGovExpeditedThreshold = (
+  expeditedThreshold: string | undefined
+): number | undefined => {
+  if (!expeditedThreshold?.trim()) {
+    return undefined
+  }
+  const parsed = Number(expeditedThreshold)
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= 1
+    ? parsed
+    : undefined
+}
+
+/**
+ * The threshold, from 0 to 1, that x/gov tallies a proposal against: the
+ * expedited threshold for expedited proposals, otherwise the normal threshold.
+ * Falls back to the normal threshold when the chain has no expedited threshold.
+ */
+export const getGovProposalThreshold = (
+  {
+    threshold,
+    expeditedThreshold,
+  }: { threshold: number; expeditedThreshold?: number },
+  expedited: boolean | undefined
+): number =>
+  expedited && expeditedThreshold !== undefined ? expeditedThreshold : threshold

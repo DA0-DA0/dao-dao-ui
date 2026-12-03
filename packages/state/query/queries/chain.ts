@@ -53,6 +53,7 @@ import {
   isValidBech32Address,
   kujiraProtoRpcClientRouter,
   osmosisProtoRpcClientRouter,
+  parseGovExpeditedThreshold,
   stargateClientRouter,
 } from '@dao-dao/utils'
 
@@ -784,6 +785,11 @@ export const fetchGovParams = async (
         threshold: Number(params.threshold),
         vetoThreshold: Number(params.vetoThreshold),
         minInitialDepositRatio: Number(params.minInitialDepositRatio),
+        // Only Cosmos SDK v0.50+ sets this. Older v1 chains decode it as an
+        // empty string, so leave it unset there instead of reading it as 0.
+        expeditedThreshold: parseGovExpeditedThreshold(
+          params.expeditedThreshold
+        ),
         supportsV1,
       }
     } catch (err) {

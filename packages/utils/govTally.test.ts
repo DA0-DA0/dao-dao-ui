@@ -2,9 +2,11 @@ import { describe, expect, test } from 'vitest'
 
 import {
   GovTallyVotes,
+  getGovProposalThreshold,
   getGovThresholdCaretPosition,
   isGovThresholdReached,
   isGovVetoReached,
+  parseGovExpeditedThreshold,
 } from './govTally'
 
 const votes = (
@@ -110,5 +112,58 @@ describe('getGovThresholdCaretPosition', () => {
         isGovThresholdReached(tally, 0.5)
       )
     }
+  })
+})
+
+describe('parseGovExpeditedThreshold', () => {
+  test('parses the SDK v0.50 decimal string', () => {
+    expect(parseGovExpeditedThreshold('0.667000000000000000')).toBe(0.667)
+  })
+
+  test('is unset on chains without the param', () => {
+    // Pre-v0.50 gov v1 params decode the missing field as an empty string.
+    expect(parseGovExpeditedThreshold('')).toBeUndefined()
+    expect(parseGovExpeditedThreshold(undefined)).toBeUndefined()
+  })
+
+  test('ignores values that are not a fraction above 0', () => {
+    expect(parseGovExpeditedThreshold('0')).toBeUndefined()
+    expect(parseGovExpeditedThreshold('abc')).toBeUndefined()
+    expect(parseGovExpeditedThreshold('1.5')).toBeUndefined()
+  })
+})
+
+describe('getGovProposalThreshold', () => {
+  const params = { threshold: 0.5, expeditedThreshold: 0.667 }
+
+  test('uses the expedited threshold for expedited proposals', () => {
+    expect(getGovProposalThreshold(params, true)).toBe(0.667)
+  })
+
+  test('uses the normal threshold for other proposals', () => {
+    expect(getGovProposalThreshold(params, false)).toBe(0.5)
+    expect(getGovProposalThreshold(params, undefined)).toBe(0.5)
+  })
+
+  test('falls back to the normal threshold when the chain has no expedited threshold', () => {
+    expect(getGovProposalThreshold({ threshold: 0.5 }, true)).toBe(0.5)
+  })
+
+  test('an expedited proposal that passes the normal threshold can still fail', () => {
+    // 60% of non-abstain votes are yes: enough for 50%, not for 66.7%.
+    const tally = votes(60, 40, 50, 0)
+    expect(
+      isGovThresholdReached(tally, getGovProposalThreshold(params, false))
+    ).toBe(true)
+    expect(
+      isGovThresholdReached(tally, getGovProposalThreshold(params, true))
+    ).toBe(false)
+    // The caret still scales by non-abstain turnout: 66.7% x 100 / 150.
+    expect(
+      getGovThresholdCaretPosition(
+        tally,
+        getGovProposalThreshold(params, true) * 100
+      )
+    ).toBeCloseTo(44.4667, 4)
   })
 })

@@ -131,6 +131,12 @@ export type AllGovParams = Pick<
   threshold: number
   vetoThreshold: number
   minInitialDepositRatio: number
+  /**
+   * Threshold for expedited proposals, from 0 to 1. Only set on gov v1 chains
+   * that expose it (Cosmos SDK v0.50+). x/gov tallies expedited proposals
+   * against this instead of `threshold`.
+   */
+  expeditedThreshold?: number
 } & Partial<Pick<GovParamsV1, 'expeditedMinDeposit'>> & {
     /**
      * Whether or not the v1 gov module is supported on the chain.
