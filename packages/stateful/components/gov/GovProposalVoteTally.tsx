@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next'
 import { ProgressBar, Tooltip, TooltipInfoIcon } from '@dao-dao/stateless'
 import { GovProposalWithMetadata, ProcessedTQType } from '@dao-dao/types'
 import { ProposalStatus } from '@dao-dao/types/protobuf/codegen/cosmos/gov/v1beta1/gov'
-import { formatPercentOf100 } from '@dao-dao/utils'
+import {
+  formatPercentOf100,
+  getGovThresholdCaretPosition,
+} from '@dao-dao/utils'
 
 import { useLoadingGovProposal } from '../../hooks/useLoadingGovProposal'
 import { SuspenseLoader } from '../SuspenseLoader'
@@ -41,6 +44,7 @@ const InnerGovProposalTally = ({
       yesVotes,
       noVotes,
       abstainVotes,
+      noWithVetoVotes,
       turnoutTotal,
       // Turnout percents
       turnoutPercent,
@@ -99,6 +103,28 @@ const InnerGovProposalTally = ({
     // Sort largest first.
     .sort((a, b) => b.value - a.value)
 
+  // The bar segments are shares of turnout, which includes abstain votes, but
+  // the x/gov threshold excludes abstain: yes must be more than threshold x
+  // (turnout - abstain). Scale the caret so the yes segment clears it exactly
+  // when the threshold is reached.
+  const tallyVotes = {
+    yesVotes,
+    noVotes,
+    abstainVotes,
+    noWithVetoVotes,
+  }
+  const thresholdCaretPosition = getGovThresholdCaretPosition(
+    tallyVotes,
+    threshold.value
+  )
+  const abstainExcludedFromThreshold =
+    abstainVotes > 0 && abstainVotes < turnoutTotal
+      ? t('info.govAbstainExcludedFromThreshold', {
+          abstain: formatPercentOf100(turnoutAbstainPercent),
+          yes: formatPercentOf100(thresholdCaretPosition),
+        })
+      : undefined
+
   // Cannot retrieve bonded tokens in the past, so can't show accurate quorum
   // once the vote concludes.
   const quorumShowing =
@@ -129,25 +155,26 @@ const InnerGovProposalTally = ({
         {/* Threshold progress bar */}
         <div>
           <ProgressBar
-            caretPosition={threshold.value}
+            caretPosition={thresholdCaretPosition}
+            caretTooltip={abstainExcludedFromThreshold}
             rows={[
               {
                 thickness: 10,
+                // Yes comes first so it can be compared against the threshold
+                // caret, which is measured from the start of the bar.
                 data: [
-                  ...[
-                    {
-                      value: Number(turnoutYesPercent),
-                      color: 'var(--icon-interactive-valid)',
-                    },
-                    {
-                      value: Number(turnoutNoPercent),
-                      color: 'var(--icon-interactive-error)',
-                    },
-                    {
-                      value: Number(turnoutNoWithVetoPercent),
-                      color: 'var(--icon-interactive-error)',
-                    },
-                  ].sort((a, b) => b.value - a.value),
+                  {
+                    value: Number(turnoutYesPercent),
+                    color: 'var(--icon-interactive-valid)',
+                  },
+                  {
+                    value: Number(turnoutNoPercent),
+                    color: 'var(--icon-interactive-error)',
+                  },
+                  {
+                    value: Number(turnoutNoWithVetoPercent),
+                    color: 'var(--icon-interactive-error)',
+                  },
                   {
                     value: Number(turnoutAbstainPercent),
                     color: 'var(--icon-tertiary)',
@@ -163,7 +190,7 @@ const InnerGovProposalTally = ({
 
           {/* Threshold config display */}
           <p className="flex flex-row items-center gap-1">
-            <Tooltip title={t('info.proposalThresholdTooltip')}>
+            <Tooltip title={t('info.govProposalThresholdTooltip')}>
               <p className="text-text-body">{threshold.display}</p>
             </Tooltip>
 
@@ -182,6 +209,13 @@ const InnerGovProposalTally = ({
             )}
           </p>
         </div>
+
+        {/* Explain how abstain votes lower the passing threshold. */}
+        {abstainExcludedFromThreshold && (
+          <p className="caption-text !mt-2 text-text-tertiary">
+            {abstainExcludedFromThreshold}
+          </p>
+        )}
 
         <div className="secondary-text !mt-2 flex flex-row items-center justify-between gap-2">
           <p className="text-text-tertiary">{t('title.vetoThreshold')}</p>
@@ -278,18 +312,20 @@ const InnerGovProposalTally = ({
 
       {turnoutTotal > 0 && !vetoReached && (
         <>
-          {/* Provide clarification for what happens in the event of a tie when the threshold is exactly 50%. */}
-          {threshold.value === 50 && yesVotes === noVotes && (
-            <div className="space-y-2 border-t border-border-secondary py-4 px-6">
-              <p className="secondary-text text-text-tertiary">
-                {t('title.proposalTieClarification')}
-              </p>
+          {/* Provide clarification for what happens in the event of a tie when the threshold is exactly 50%. x/gov requires yes to be more than the threshold of non-abstain votes, so a tie fails. */}
+          {threshold.value === 50 &&
+            yesVotes > 0 &&
+            yesVotes === noVotes + noWithVetoVotes && (
+              <div className="space-y-2 border-t border-border-secondary py-4 px-6">
+                <p className="secondary-text text-text-tertiary">
+                  {t('title.proposalTieClarification')}
+                </p>
 
-              <p className="body-text">
-                {t('info.yesWillWinTieClarification')}
-              </p>
-            </div>
-          )}
+                <p className="body-text">
+                  {t('info.govTieFailsClarification')}
+                </p>
+              </div>
+            )}
 
           {/* Provide clarification for what happens in the event that all voters abstain. */}
           {abstainVotes === turnoutTotal && (
