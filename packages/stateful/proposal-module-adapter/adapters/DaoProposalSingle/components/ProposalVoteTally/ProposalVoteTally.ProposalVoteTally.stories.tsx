@@ -62,3 +62,35 @@ NoQuorum.args = {
   },
 }
 NoQuorum.parameters = Default.parameters
+
+// An 80% absolute threshold with no quorum, where 60 of 100 voted yes and 30
+// abstained. The contract excludes abstain from the threshold, so yes needs
+// 80% of 70 = 56, and the 60% yes segment clears the caret at 56%.
+export const NoQuorumAbstainExcluded = Template.bind({})
+NoQuorumAbstainExcluded.args = {
+  ...Default.args,
+  votesInfo: {
+    threshold: {
+      type: ProcessedTQType.Percent,
+      value: 80,
+      display: '80%',
+    },
+    quorum: undefined,
+    yesVotes: 60,
+    noVotes: 0,
+    abstainVotes: 30,
+    totalVotingPower: 100,
+    turnoutTotal: 90,
+    turnoutPercent: 90,
+    turnoutYesPercent: (60 / 90) * 100,
+    turnoutNoPercent: 0,
+    turnoutAbstainPercent: (30 / 90) * 100,
+    totalYesPercent: 60,
+    totalNoPercent: 0,
+    totalAbstainPercent: 30,
+    thresholdReached: true,
+    quorumReached: false,
+  },
+  open: false,
+}
+NoQuorumAbstainExcluded.parameters = Default.parameters
