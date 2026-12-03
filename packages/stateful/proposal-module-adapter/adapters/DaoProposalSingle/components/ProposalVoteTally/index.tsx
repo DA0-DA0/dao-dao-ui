@@ -29,6 +29,8 @@ export const ProposalVoteTally = () => {
     >
       {!loadingProposal.loading && !loadingVotesInfo.loading && (
         <StatelessProposalVoteTally
+          // With revoting, the contract only decides once voting ends.
+          canPassEarly={!loadingProposal.data.allow_revoting}
           isPreProposeApproverProposal={isPreProposeApproverProposal}
           open={loadingProposal.data.status === ProposalStatusEnum.Open}
           votesInfo={loadingVotesInfo.data}

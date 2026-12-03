@@ -51,3 +51,45 @@ export const getThresholdCaretPosition = ({
 
   return Number.isFinite(position) ? Math.min(100, Math.max(0, position)) : 0
 }
+
+export type GetEarlyPassYesPercentOptions = {
+  threshold: ProcessedTQ
+  totalVotingPower: number
+  abstainVotes: number
+}
+
+/**
+ * Get the share of all voting power (0-100) that must vote yes for a proposal
+ * with a quorum to pass before voting ends.
+ *
+ * With a quorum, the contract checks the threshold against the yes and no votes
+ * cast once voting ends. Before then, it only passes a proposal early once the
+ * outcome is settled: the quorum is met and yes reaches `threshold × (total −
+ * abstain)` (or, for majority, more than half of `total − abstain`).
+ *
+ * Returns undefined when there is no such share: for absolute count thresholds,
+ * which do not apply to quorums, when there is no voting power, or when every
+ * vote abstains, which always fails.
+ */
+export const getEarlyPassYesPercent = ({
+  threshold,
+  totalVotingPower,
+  abstainVotes,
+}: GetEarlyPassYesPercentOptions): number | undefined => {
+  if (threshold.type === ProcessedTQType.Absolute || totalVotingPower <= 0) {
+    return
+  }
+
+  const nonAbstain = totalVotingPower - Math.max(0, abstainVotes)
+  if (nonAbstain <= 0) {
+    return
+  }
+
+  const thresholdPercent =
+    threshold.type === ProcessedTQType.Majority ? 50 : threshold.value
+  const position = (thresholdPercent * nonAbstain) / totalVotingPower
+
+  return Number.isFinite(position)
+    ? Math.min(100, Math.max(0, position))
+    : undefined
+}

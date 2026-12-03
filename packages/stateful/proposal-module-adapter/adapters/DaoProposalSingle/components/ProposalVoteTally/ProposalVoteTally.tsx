@@ -6,11 +6,16 @@ import { ProcessedTQType } from '@dao-dao/types'
 import { formatPercentOf100 } from '@dao-dao/utils'
 
 import { VotesInfo } from '../../types'
-import { getThresholdCaretPosition } from './utils'
+import { getEarlyPassYesPercent, getThresholdCaretPosition } from './utils'
 
 export type ProposalVoteTallyProps = {
   votesInfo: VotesInfo
   open: boolean
+  /**
+   * Whether or not the contract can pass this proposal before voting ends. It
+   * cannot when revoting is allowed.
+   */
+  canPassEarly: boolean
   // Change labels for pre-propose-approver proposals that are responsible for
   // approving another proposal to match vote labels.
   isPreProposeApproverProposal: boolean
@@ -40,6 +45,7 @@ export const ProposalVoteTally = ({
     quorumReached,
   },
   open,
+  canPassEarly,
   isPreProposeApproverProposal,
 }: ProposalVoteTallyProps) => {
   const { t } = useTranslation()
@@ -91,6 +97,29 @@ export const ProposalVoteTally = ({
               : undefined,
           abstain: formatPercentOf100(totalAbstainPercent),
           yes: formatPercentOf100(thresholdCaretPosition),
+        })
+      : undefined
+
+  // With a quorum, the bar and the reached indicator forecast the result when
+  // voting ends, when the threshold is checked against the yes and no votes
+  // cast. While voting is open, explain the stricter rule the contract uses to
+  // pass the proposal before then.
+  const earlyPassYesPercent =
+    quorum && open && canPassEarly
+      ? getEarlyPassYesPercent({
+          threshold,
+          totalVotingPower,
+          abstainVotes,
+        })
+      : undefined
+  const earlyPassWithQuorum =
+    earlyPassYesPercent !== undefined
+      ? t('info.earlyPassWithQuorum', {
+          context:
+            threshold.type === ProcessedTQType.Majority
+              ? 'majority'
+              : undefined,
+          yes: formatPercentOf100(earlyPassYesPercent),
         })
       : undefined
 
@@ -217,6 +246,20 @@ export const ProposalVoteTally = ({
               iconClassName="text-icon-tertiary"
               size="sm"
               title={t('info.abstainExcludedFromThresholdExplanation')}
+            />
+          </div>
+        )}
+
+        {/* Explain when a proposal with a quorum passes before voting ends. */}
+        {earlyPassWithQuorum && (
+          <div className="flex flex-row items-start gap-1">
+            <p className="caption-text text-text-tertiary">
+              {earlyPassWithQuorum}
+            </p>
+            <TooltipInfoIcon
+              iconClassName="text-icon-tertiary"
+              size="sm"
+              title={t('info.earlyPassWithQuorumExplanation')}
             />
           </div>
         )}

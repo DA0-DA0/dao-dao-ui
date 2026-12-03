@@ -44,6 +44,7 @@ Default.args = {
     quorumReached: false,
   },
   open: true,
+  canPassEarly: true,
   isPreProposeApproverProposal: false,
 }
 Default.parameters = {
