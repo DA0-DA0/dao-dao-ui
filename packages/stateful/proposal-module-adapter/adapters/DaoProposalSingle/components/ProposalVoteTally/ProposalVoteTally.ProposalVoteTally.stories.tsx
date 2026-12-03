@@ -44,7 +44,14 @@ Default.args = {
     quorumReached: false,
   },
   open: true,
-  canPassEarly: true,
+  earlyPassWindow: {
+    canPassEarly: true,
+  },
+  individualVotes: {
+    yes: 873,
+    no: 54,
+    abstain: 73,
+  },
   isPreProposeApproverProposal: false,
 }
 Default.parameters = {
@@ -92,6 +99,39 @@ NoQuorumAbstainExcluded.args = {
     thresholdReached: true,
     quorumReached: false,
   },
+  individualVotes: {
+    yes: 60,
+    no: 0,
+    abstain: 30,
+  },
   open: false,
 }
 NoQuorumAbstainExcluded.parameters = Default.parameters
+
+// Before the minimum voting period ends, the contract cannot pass a proposal
+// early, so the hint says when it can.
+export const MinVotingPeriod = Template.bind({})
+MinVotingPeriod.args = {
+  ...Default.args,
+  earlyPassWindow: {
+    canPassEarly: true,
+    after: {
+      date: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    },
+  },
+}
+MinVotingPeriod.parameters = Default.parameters
+
+// A delegate voted yes with 300 voting power for delegators who have not voted.
+// The contract only counts that once voting ends, so the hint shows the
+// individual votes it counts before then.
+export const DelegatedVotes = Template.bind({})
+DelegatedVotes.args = {
+  ...Default.args,
+  individualVotes: {
+    yes: 573,
+    no: 54,
+    abstain: 73,
+  },
+}
+DelegatedVotes.parameters = Default.parameters

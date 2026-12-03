@@ -3,19 +3,29 @@ import { useTranslation } from 'react-i18next'
 
 import { ProgressBar, Tooltip, TooltipInfoIcon } from '@dao-dao/stateless'
 import { ProcessedTQType } from '@dao-dao/types'
-import { formatPercentOf100 } from '@dao-dao/utils'
+import { formatDateTimeTz, formatPercentOf100 } from '@dao-dao/utils'
 
 import { VotesInfo } from '../../types'
-import { getEarlyPassYesPercent, getThresholdCaretPosition } from './utils'
+import {
+  EarlyPassWindow,
+  ProposalVotes,
+  getEarlyPassYesPercent,
+  getThresholdCaretPosition,
+} from './utils'
 
 export type ProposalVoteTallyProps = {
   votesInfo: VotesInfo
   open: boolean
   /**
-   * Whether or not the contract can pass this proposal before voting ends. It
-   * cannot when revoting is allowed.
+   * When the contract can pass this proposal before voting ends. It cannot when
+   * revoting is allowed, and it cannot before the minimum voting period ends.
    */
-  canPassEarly: boolean
+  earlyPassWindow: EarlyPassWindow
+  /**
+   * The votes the contract counts before voting ends, which leave out votes
+   * that delegates cast on behalf of delegators who have not voted.
+   */
+  individualVotes: ProposalVotes
   // Change labels for pre-propose-approver proposals that are responsible for
   // approving another proposal to match vote labels.
   isPreProposeApproverProposal: boolean
@@ -45,7 +55,8 @@ export const ProposalVoteTally = ({
     quorumReached,
   },
   open,
-  canPassEarly,
+  earlyPassWindow,
+  individualVotes,
   isPreProposeApproverProposal,
 }: ProposalVoteTallyProps) => {
   const { t } = useTranslation()
@@ -103,23 +114,65 @@ export const ProposalVoteTally = ({
   // With a quorum, the bar and the reached indicator forecast the result when
   // voting ends, when the threshold is checked against the yes and no votes
   // cast. While voting is open, explain the stricter rule the contract uses to
-  // pass the proposal before then.
+  // pass the proposal before then. Until voting ends, the contract only counts
+  // individual votes, leaving out votes that delegates cast for others, and it
+  // waits for the minimum voting period to end.
   const earlyPassYesPercent =
-    quorum && open && canPassEarly
+    quorum && open && earlyPassWindow.canPassEarly
       ? getEarlyPassYesPercent({
           threshold,
           totalVotingPower,
-          abstainVotes,
+          abstainVotes: individualVotes.abstain,
         })
+      : undefined
+  const earlyPassAfter =
+    earlyPassWindow.canPassEarly && earlyPassWindow.after
+      ? 'date' in earlyPassWindow.after
+        ? {
+            context: 'afterDate',
+            date: formatDateTimeTz(earlyPassWindow.after.date),
+            block: undefined,
+          }
+        : {
+            context: 'afterBlock',
+            date: undefined,
+            block: BigInt(earlyPassWindow.after.height).toLocaleString(),
+          }
       : undefined
   const earlyPassWithQuorum =
     earlyPassYesPercent !== undefined
       ? t('info.earlyPassWithQuorum', {
           context:
-            threshold.type === ProcessedTQType.Majority
-              ? 'majority'
-              : undefined,
+            [
+              earlyPassAfter?.context,
+              threshold.type === ProcessedTQType.Majority
+                ? 'majority'
+                : undefined,
+            ]
+              .filter(Boolean)
+              .join('_') || undefined,
           yes: formatPercentOf100(earlyPassYesPercent),
+          date: earlyPassAfter?.date,
+          block: earlyPassAfter?.block,
+        })
+      : undefined
+  // When delegates have voted for others, the bar includes their votes, but the
+  // early pass rule does not, so show the individual votes it counts.
+  const individualTurnout =
+    individualVotes.yes + individualVotes.no + individualVotes.abstain
+  const earlyPassIgnoresDelegatedVotes =
+    earlyPassWithQuorum &&
+    totalVotingPower > 0 &&
+    (individualVotes.yes !== yesVotes ||
+      individualVotes.no !== noVotes ||
+      individualVotes.abstain !== abstainVotes)
+      ? t('info.earlyPassIgnoresDelegatedVotes', {
+          yes: formatPercentOf100(
+            (individualVotes.yes / totalVotingPower) * 100
+          ),
+          turnout: formatPercentOf100(
+            (individualTurnout / totalVotingPower) * 100
+          ),
         })
       : undefined
 
@@ -253,9 +306,12 @@ export const ProposalVoteTally = ({
         {/* Explain when a proposal with a quorum passes before voting ends. */}
         {earlyPassWithQuorum && (
           <div className="flex flex-row items-start gap-1">
-            <p className="caption-text text-text-tertiary">
-              {earlyPassWithQuorum}
-            </p>
+            <div className="caption-text space-y-1 text-text-tertiary">
+              <p>{earlyPassWithQuorum}</p>
+              {earlyPassIgnoresDelegatedVotes && (
+                <p>{earlyPassIgnoresDelegatedVotes}</p>
+              )}
+            </div>
             <TooltipInfoIcon
               iconClassName="text-icon-tertiary"
               size="sm"
