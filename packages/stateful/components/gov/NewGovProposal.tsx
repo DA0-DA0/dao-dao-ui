@@ -58,6 +58,7 @@ import {
 import {
   ActionChainContextType,
   ActionContextType,
+  GovProposalVersion,
   GovernanceProposalActionData,
   ProposalDraft,
 } from '@dao-dao/types'
@@ -75,6 +76,7 @@ import {
   formatPercentOf100,
   formatTime,
   getDisplayNameForChainId,
+  getGovProposalThreshold,
   getImageUrlForChainId,
   getNullWalletForChain,
   govProposalActionDataToDecodedContent,
@@ -476,7 +478,11 @@ const InnerNewGovProposal = ({
             {
               Icon: BookOutlined,
               label: `${t('title.threshold')}: ${formatPercentOf100(
-                context.params.threshold * 100
+                getGovProposalThreshold(
+                  context.params,
+                  proposal.version === GovProposalVersion.V1 &&
+                    proposal.proposal.expedited
+                ) * 100
               )}`,
             },
             {
@@ -530,8 +536,7 @@ const InnerNewGovProposal = ({
       chainContext.chainId,
       chainContext.config.name,
       setProposalCreatedCardProps,
-      context.params.threshold,
-      context.params.quorum,
+      context.params,
       refreshGovProposals,
       setLatestProposalSave,
       router,

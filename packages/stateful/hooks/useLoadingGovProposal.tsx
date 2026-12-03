@@ -6,6 +6,7 @@ import {
   useLoadingGovProposalTimestampInfo,
 } from '@dao-dao/stateless'
 import {
+  GovProposalVersion,
   GovProposalVotesInfo,
   GovProposalWithMetadata,
   LoadingData,
@@ -13,6 +14,7 @@ import {
 } from '@dao-dao/types'
 import {
   formatPercentOf100,
+  getGovProposalThreshold,
   isGovThresholdReached,
   isGovVetoReached,
 } from '@dao-dao/utils'
@@ -106,11 +108,19 @@ export const useLoadingGovProposal = (
     noWithVetoVotes,
   }
 
+  // x/gov tallies expedited proposals (gov v1 only) against the expedited
+  // threshold instead of the normal one.
+  const threshold = getGovProposalThreshold(
+    loadingGovParams.data,
+    loadingProposal.data.version === GovProposalVersion.V1 &&
+      loadingProposal.data.proposal.expedited
+  )
+
   const votesInfo: GovProposalVotesInfo = {
     threshold: {
       type: ProcessedTQType.Percent,
-      value: loadingGovParams.data.threshold * 100,
-      display: formatPercentOf100(loadingGovParams.data.threshold * 100),
+      value: threshold * 100,
+      display: formatPercentOf100(threshold * 100),
     },
     quorum: {
       type: ProcessedTQType.Percent,
@@ -145,10 +155,7 @@ export const useLoadingGovProposal = (
       : 0,
     // Match the x/gov tally: the threshold excludes abstain votes, while the
     // quorum and veto threshold count every vote.
-    thresholdReached: isGovThresholdReached(
-      tallyVotes,
-      loadingGovParams.data.threshold
-    ),
+    thresholdReached: isGovThresholdReached(tallyVotes, threshold),
     quorumReached: turnoutPercent >= loadingGovParams.data.quorum * 100,
     vetoReached: isGovVetoReached(
       tallyVotes,
