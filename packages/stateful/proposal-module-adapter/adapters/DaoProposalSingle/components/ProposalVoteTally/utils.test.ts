@@ -2,7 +2,12 @@ import { describe, expect, test } from 'vitest'
 
 import { ProcessedTQ, ProcessedTQType } from '@dao-dao/types'
 
-import { getEarlyPassYesPercent, getThresholdCaretPosition } from './utils'
+import {
+  getEarlyPassWindow,
+  getEarlyPassYesPercent,
+  getIndividualVotes,
+  getThresholdCaretPosition,
+} from './utils'
 
 const percent = (value: number): ProcessedTQ => ({
   type: ProcessedTQType.Percent,
@@ -252,5 +257,154 @@ describe('getEarlyPassYesPercent', () => {
         }
       }
     }
+  })
+})
+
+describe('getEarlyPassWindow', () => {
+  // An expiration at a time in milliseconds after the epoch.
+  const atTime = (ms: number) => ({
+    at_time: (BigInt(ms) * 1000000n).toString(),
+  })
+  const expiration = atTime(10_000)
+
+  test('cannot pass early with revoting', () => {
+    expect(
+      getEarlyPassWindow({
+        allowRevoting: true,
+        expiration,
+        now: 0,
+      })
+    ).toEqual({ canPassEarly: false })
+  })
+
+  test('can pass early without a minimum voting period', () => {
+    for (const minVotingPeriod of [undefined, null]) {
+      expect(
+        getEarlyPassWindow({
+          allowRevoting: false,
+          minVotingPeriod,
+          expiration,
+          now: 0,
+        })
+      ).toEqual({ canPassEarly: true })
+    }
+  })
+
+  test('waits for a minimum voting period in time to end', () => {
+    // Within the minimum voting period.
+    expect(
+      getEarlyPassWindow({
+        allowRevoting: false,
+        minVotingPeriod: atTime(5_000),
+        expiration,
+        now: 4_999,
+      })
+    ).toEqual({ canPassEarly: true, after: { date: new Date(5_000) } })
+    // Once it ends. The contract treats an expiration as reached at its time.
+    for (const now of [5_000, 6_000]) {
+      expect(
+        getEarlyPassWindow({
+          allowRevoting: false,
+          minVotingPeriod: atTime(5_000),
+          expiration,
+          now,
+        })
+      ).toEqual({ canPassEarly: true })
+    }
+  })
+
+  test('waits for a minimum voting period in blocks to end', () => {
+    const minVotingPeriod = { at_height: 150 }
+    const heightExpiration = { at_height: 200 }
+    // Within the minimum voting period.
+    expect(
+      getEarlyPassWindow({
+        allowRevoting: false,
+        minVotingPeriod,
+        expiration: heightExpiration,
+        currentBlockHeight: 149,
+      })
+    ).toEqual({ canPassEarly: true, after: { height: 150 } })
+    // Unknown block height still names the block it ends at.
+    expect(
+      getEarlyPassWindow({
+        allowRevoting: false,
+        minVotingPeriod,
+        expiration: heightExpiration,
+      })
+    ).toEqual({ canPassEarly: true, after: { height: 150 } })
+    // Once it ends.
+    for (const currentBlockHeight of [150, 151]) {
+      expect(
+        getEarlyPassWindow({
+          allowRevoting: false,
+          minVotingPeriod,
+          expiration: heightExpiration,
+          currentBlockHeight,
+        })
+      ).toEqual({ canPassEarly: true })
+    }
+  })
+
+  test('cannot pass early when the minimum voting period lasts all vote', () => {
+    expect(
+      getEarlyPassWindow({
+        allowRevoting: false,
+        minVotingPeriod: atTime(10_000),
+        expiration,
+        now: 0,
+      })
+    ).toEqual({ canPassEarly: false })
+    expect(
+      getEarlyPassWindow({
+        allowRevoting: false,
+        minVotingPeriod: { at_height: 200 },
+        expiration: { at_height: 200 },
+        currentBlockHeight: 100,
+      })
+    ).toEqual({ canPassEarly: false })
+    expect(
+      getEarlyPassWindow({
+        allowRevoting: false,
+        minVotingPeriod: { never: {} },
+        expiration,
+        now: 0,
+      })
+    ).toEqual({ canPassEarly: false })
+  })
+})
+
+describe('getIndividualVotes', () => {
+  test('uses individual votes, which leave out delegated votes', () => {
+    expect(
+      getIndividualVotes({
+        votes: { yes: '700', no: '100', abstain: '50' },
+        individual_votes: { yes: '400', no: '100', abstain: '20' },
+      })
+    ).toEqual({ yes: 400, no: 100, abstain: 20 })
+  })
+
+  test('falls back to all votes on versions without individual votes', () => {
+    expect(
+      getIndividualVotes({
+        votes: { yes: '700', no: '100', abstain: '50' },
+      })
+    ).toEqual({ yes: 700, no: 100, abstain: 50 })
+  })
+
+  // With delegated abstain votes, the contract only excludes individual abstain
+  // votes from total power before voting ends, so yes needs more.
+  test('drives the early pass share from individual abstain votes', () => {
+    const individualVotes = getIndividualVotes({
+      votes: { yes: '0', no: '0', abstain: '40' },
+      individual_votes: { yes: '0', no: '0', abstain: '10' },
+    })
+    expect(
+      getEarlyPassYesPercent({
+        threshold: percent(50),
+        totalVotingPower: 100,
+        abstainVotes: individualVotes.abstain,
+      })
+    ).toBeCloseTo(45)
   })
 })

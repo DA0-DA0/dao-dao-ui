@@ -1,4 +1,6 @@
 import { ProcessedTQ, ProcessedTQType } from '@dao-dao/types'
+import { Expiration } from '@dao-dao/types/contracts/common'
+import { Votes } from '@dao-dao/types/contracts/DaoProposalSingle.v2'
 
 export type GetThresholdCaretPositionOptions = {
   threshold: ProcessedTQ
@@ -92,4 +94,117 @@ export const getEarlyPassYesPercent = ({
   return Number.isFinite(position)
     ? Math.min(100, Math.max(0, position))
     : undefined
+}
+
+/**
+ * When the contract can pass a proposal before voting ends.
+ *
+ * - `canPassEarly` is false when it never can: revoting is allowed, or the
+ *   minimum voting period lasts until voting ends.
+ * - `after` is set while the minimum voting period has not elapsed (or, for a
+ *   block height, when the current height is unknown). The proposal cannot
+ *   pass before then.
+ */
+export type EarlyPassWindow =
+  | {
+      canPassEarly: false
+    }
+  | {
+      canPassEarly: true
+      after?:
+        | {
+            date: Date
+          }
+        | {
+            height: number
+          }
+    }
+
+export type GetEarlyPassWindowOptions = {
+  allowRevoting: boolean
+  minVotingPeriod?: Expiration | null
+  expiration: Expiration
+  currentBlockHeight?: number
+  /**
+   * Current time in milliseconds. Defaults to now.
+   */
+  now?: number
+}
+
+/**
+ * Get when the contract can pass a proposal before voting ends.
+ *
+ * dao-proposal-single never passes a proposal early when revoting is allowed,
+ * and it does not pass one at all until its `min_voting_period` expiration (set
+ * when the proposal is created) has been reached. The minimum voting period is
+ * never longer than the voting period, but when it is the same length, the
+ * proposal cannot pass early.
+ */
+export const getEarlyPassWindow = ({
+  allowRevoting,
+  minVotingPeriod,
+  expiration,
+  currentBlockHeight,
+  now = Date.now(),
+}: GetEarlyPassWindowOptions): EarlyPassWindow => {
+  if (allowRevoting) {
+    return { canPassEarly: false }
+  }
+
+  if (!minVotingPeriod) {
+    return { canPassEarly: true }
+  }
+
+  if ('at_time' in minVotingPeriod) {
+    const endsAt = Number(minVotingPeriod.at_time) / 1e6
+    if ('at_time' in expiration && endsAt >= Number(expiration.at_time) / 1e6) {
+      return { canPassEarly: false }
+    }
+
+    return now >= endsAt
+      ? { canPassEarly: true }
+      : { canPassEarly: true, after: { date: new Date(endsAt) } }
+  }
+
+  if ('at_height' in minVotingPeriod) {
+    const endsAt = minVotingPeriod.at_height
+    if ('at_height' in expiration && endsAt >= expiration.at_height) {
+      return { canPassEarly: false }
+    }
+
+    return currentBlockHeight !== undefined && currentBlockHeight >= endsAt
+      ? { canPassEarly: true }
+      : { canPassEarly: true, after: { height: endsAt } }
+  }
+
+  // A minimum voting period that never ends.
+  return { canPassEarly: false }
+}
+
+export type ProposalVotes = {
+  yes: number
+  no: number
+  abstain: number
+}
+
+/**
+ * Get the votes the contract counts before voting ends.
+ *
+ * Since v2.7.0, dao-proposal-single tracks `individual_votes` beside `votes`.
+ * They leave out votes that delegates cast on behalf of delegators who have not
+ * voted themselves, since those delegators can still override them. Before
+ * voting ends, the contract only counts individual votes to decide whether a
+ * proposal passes early. Older versions have no delegation, so every vote is
+ * individual.
+ */
+export const getIndividualVotes = (proposal: {
+  votes: Votes
+  individual_votes?: Votes | null
+}): ProposalVotes => {
+  const votes = proposal.individual_votes || proposal.votes
+  return {
+    yes: Number(votes.yes),
+    no: Number(votes.no),
+    abstain: Number(votes.abstain),
+  }
 }
