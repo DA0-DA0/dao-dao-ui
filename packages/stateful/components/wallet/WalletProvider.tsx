@@ -172,17 +172,18 @@ export const WalletProvider = ({ children }: WalletProviderProps) => {
       endpointOptions={{
         // Load all custom chain endpoints into wallet provider.
         endpoints: Object.entries(CHAIN_ENDPOINTS).reduce(
-          (acc, [chainId, { rpc, rest }]) => {
+          (acc, [chainId, endpoints]) => {
+            const { rpc, rest } = endpoints ?? {}
             const chainName = maybeGetChainForChainId(chainId)?.chainName
-            if (!chainName) {
+            if (!chainName || (!rpc && !rest)) {
               return acc
             }
 
             return {
               ...acc,
               [chainName]: {
-                rpc: [rpc],
-                rest: [rest],
+                rpc: rpc ? [rpc] : [],
+                rest: rest ? [rest] : [],
                 isLazy: true,
               },
             }

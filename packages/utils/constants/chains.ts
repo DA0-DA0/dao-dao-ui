@@ -16,6 +16,8 @@ import {
 import { NftBasedCreatorId } from './adapters'
 import _ALL_CODE_HASHES from './codeHashes.json'
 import _ALL_CODE_IDS from './codeIds.json'
+import { CHAIN_ENDPOINT_OVERRIDES } from './env'
+import { EnvConfigError } from './envParsers'
 import { TEST_ENV } from './other'
 import _ALL_POLYTONE from './polytone.json'
 import { chains, convertChainRegistryChainToAnyChain } from './registry'
@@ -607,7 +609,17 @@ export const VALENCE_SUPPORTED_CHAINS = SUPPORTED_CHAINS.filter(
   ({ valence }) => valence
 ).map(({ chainId }) => chainId as ChainId)
 
-export const CHAIN_ENDPOINTS: Partial<
+export type ChainEndpoints = {
+  rpc?: string
+  rest?: string
+  grpc?: string
+}
+
+/**
+ * Preferred RPC and REST endpoints per chain. Deployments can override them
+ * with `NEXT_PUBLIC_CHAIN_ENDPOINTS` (see `CHAIN_ENDPOINTS`).
+ */
+const DEFAULT_CHAIN_ENDPOINTS: Partial<
   Record<
     ChainId,
     {
@@ -752,6 +764,34 @@ export const CHAIN_ENDPOINTS: Partial<
   },
 }
 
+// Fail the build when an override names a chain that is not in the chain
+// registry, since it would silently have no effect.
+const unknownEndpointOverrideChainIds = Object.keys(
+  CHAIN_ENDPOINT_OVERRIDES
+).filter((chainId) => !chains.some((chain) => chain.chainId === chainId))
+if (unknownEndpointOverrideChainIds.length) {
+  throw new EnvConfigError(
+    'NEXT_PUBLIC_CHAIN_ENDPOINTS',
+    `unknown chain IDs: ${unknownEndpointOverrideChainIds.join(', ')}.`
+  )
+}
+
+/**
+ * Preferred RPC and REST endpoints per chain: the defaults above with the
+ * deployment's `NEXT_PUBLIC_CHAIN_ENDPOINTS` overrides merged over them per
+ * chain. An override may set only `rpc` or only `rest`, keeping the default for
+ * the other.
+ */
+export const CHAIN_ENDPOINTS: Partial<Record<string, ChainEndpoints>> = {
+  ...DEFAULT_CHAIN_ENDPOINTS,
+}
+Object.entries(CHAIN_ENDPOINT_OVERRIDES).forEach(([chainId, override]) => {
+  CHAIN_ENDPOINTS[chainId] = {
+    ...CHAIN_ENDPOINTS[chainId],
+    ...override,
+  }
+})
+
 export const GAS_OVERRIDES: Partial<
   Record<
     ChainId,
@@ -781,7 +821,7 @@ const convertChainToBaseChainConfig = (
   // Skip if no RPC exists for chain. Can't use `getRpcForChainId` helper
   // because that file depends on this one. Yay circular dependencies.
   if (
-    !(chain.chainId in CHAIN_ENDPOINTS) &&
+    !CHAIN_ENDPOINTS[chain.chainId]?.rpc &&
     !chain.chainRegistry?.apis?.rpc?.length
   ) {
     return
@@ -956,7 +996,7 @@ export const _addChain = ({
   }
 
   // Set preferred RPC and REST endpoints.
-  CHAIN_ENDPOINTS[anyChain.chainId as keyof typeof CHAIN_ENDPOINTS] = {
+  CHAIN_ENDPOINTS[anyChain.chainId] = {
     rpc: rpcEndpoint,
     rest: restEndpoint,
   }

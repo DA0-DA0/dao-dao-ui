@@ -59,11 +59,7 @@ export const getRpcForChainId = (
   // Offset will try a different RPC from the list of available RPCs.
   offset = 0
 ): string => {
-  let rpc = (
-    (chainId in CHAIN_ENDPOINTS &&
-      CHAIN_ENDPOINTS[chainId as keyof typeof CHAIN_ENDPOINTS]) ||
-    {}
-  )?.rpc
+  let rpc = CHAIN_ENDPOINTS[chainId]?.rpc
   // Try preferred RPC 3 times before falling back to chain registry.
   if (rpc && offset < 3) {
     return rpc
@@ -98,7 +94,8 @@ const MAX_RPCS_PER_CHAIN = 6
 
 /**
  * Get the ordered list of RPC endpoints to use for read queries on the given
- * chain: the preferred RPC in `CHAIN_ENDPOINTS`, the free fallbacks in
+ * chain: the preferred RPC in `CHAIN_ENDPOINTS` (including any deployment
+ * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), the free fallbacks in
  * `RPC_FALLBACK_ENDPOINTS`, cosmos.directory, then the chain registry RPCs.
  * URLs use https without a trailing slash, duplicates are removed, and at most
  * 6 are returned.
@@ -112,11 +109,7 @@ export const getRpcsForChainId = (chainId: string): string[] => {
     throw new Error(`Unknown chain ID "${chainId}"`)
   }
 
-  const preferred = (
-    (chainId in CHAIN_ENDPOINTS &&
-      CHAIN_ENDPOINTS[chainId as keyof typeof CHAIN_ENDPOINTS]) ||
-    undefined
-  )?.rpc
+  const preferred = CHAIN_ENDPOINTS[chainId]?.rpc
 
   const rpcs = [
     ...(preferred ? [preferred] : []),
@@ -149,11 +142,7 @@ export const getLcdForChainId = (
   // Offset will try a different LCD from the list of available LCDs.
   offset = 0
 ): string => {
-  let lcd = (
-    (chainId in CHAIN_ENDPOINTS &&
-      CHAIN_ENDPOINTS[chainId as keyof typeof CHAIN_ENDPOINTS]) ||
-    {}
-  )?.rest
+  let lcd = CHAIN_ENDPOINTS[chainId]?.rest
   // Try preferred LCD 3 times before falling back to chain registry.
   if (lcd && offset < 3) {
     return lcd
