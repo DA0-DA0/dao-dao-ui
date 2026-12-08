@@ -32,6 +32,10 @@ const NOT_OPERATOR_SETTINGS = new Set([
   'NEXT_PUBLIC_VERCEL_ENV',
   'NEXT_PUBLIC_VERCEL_URL',
   'SENTRY_AUTH_TOKEN',
+  // Sentry only runs on DAO DAO's own deployments, so its DSN is not an
+  // operator setting.
+  'SENTRY_DSN',
+  'NEXT_PUBLIC_SENTRY_DSN',
 ])
 
 // Only the SDA reads these.

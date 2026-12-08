@@ -7,25 +7,23 @@
 
 import * as Sentry from '@sentry/nextjs'
 
-const SENTRY_DSN = (
-  process.env.SENTRY_DSN ||
-  process.env.NEXT_PUBLIC_SENTRY_DSN ||
-  ''
-).trim()
-// Set the DSN to `none` to turn Sentry off. When unset, errors go to DAO DAO's
-// Sentry project.
-const SENTRY_DISABLED = SENTRY_DSN.toLowerCase() === 'none'
+import { isSentryEnabled } from '@dao-dao/utils/sentry'
+
+const SENTRY_DSN = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN
 
 Sentry.init({
-  dsn: SENTRY_DISABLED
-    ? undefined
-    : SENTRY_DSN ||
-      'https://95aedffa073842498f56b78b87162326@o1329776.ingest.sentry.io/4504573184966656',
+  dsn:
+    SENTRY_DSN ||
+    'https://95aedffa073842498f56b78b87162326@o1329776.ingest.sentry.io/4504573184966656',
   // Adjust this value in production, or use tracesSampler for greater control
   tracesSampleRate: 0,
 
-  // Only send errors to Sentry if production environment.
-  enabled: !SENTRY_DISABLED && process.env.NODE_ENV === 'production',
+  // Only send errors to Sentry in production builds of DAO DAO's own
+  // deployments. Other deployments never report to Sentry.
+  enabled: isSentryEnabled({
+    siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+    nodeEnv: process.env.NODE_ENV,
+  }),
 
   // Common browser errors we do not care about.
   ignoreErrors: [
