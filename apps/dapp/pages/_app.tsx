@@ -46,7 +46,9 @@ import {
 import nextI18NextConfig from '../next-i18next.config'
 
 const plausibleSettings = getPlausibleSettings({
-  siteUrl: SITE_URL,
+  // Same check as Sentry: the raw site URL, so previews of DAO DAO's own
+  // project keep reporting.
+  siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
   domain: PLAUSIBLE_DOMAIN,
   disabled: PLAUSIBLE_DISABLED,
   defaultDomain: 'daodao.zone',
