@@ -22,6 +22,7 @@ import {
   SupportedChainIndexerMode,
 } from '@dao-dao/types'
 import {
+  DISCORD_NOTIFIER_ENABLED,
   NEUTRON_GOVERNANCE_DAO,
   chainIsIndexed,
   isProposalStatusVetoTimelock,
@@ -504,7 +505,11 @@ export const ProposalList = ({
     <StatelessProposalList
       {...props}
       DiscordNotifierConfigureModal={
-        hideNotifier ? undefined : DiscordNotifierConfigureModal
+        // Also hidden when the Discord notifier is not configured on this
+        // deployment.
+        hideNotifier || !DISCORD_NOTIFIER_ENABLED
+          ? undefined
+          : DiscordNotifierConfigureModal
       }
       LinkWrapper={LinkWrapper}
       ProposalLine={ProposalLine}

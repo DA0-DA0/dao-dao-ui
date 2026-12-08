@@ -20,7 +20,11 @@ import {
   CommandModalContextWrapper,
   CommandModalDaoInfo,
 } from '@dao-dao/types/command'
-import { getDisplayNameForChainId, getFallbackImage } from '@dao-dao/utils'
+import {
+  KVPK_ENABLED,
+  getDisplayNameForChainId,
+  getFallbackImage,
+} from '@dao-dao/utils'
 
 import { DaoProviders } from '../../../components'
 import {
@@ -138,16 +142,21 @@ export const makeGenericDaoContext: CommandModalContextMaker<{
           loading: navigatingToHref === createProposalHref,
           keywords: ['new'],
         },
-        {
-          name: following ? t('button.unfollow') : t('button.follow'),
-          Icon: CheckRounded,
-          onChoose: () =>
-            (following ? setUnfollowing : setFollowing)({
-              chainId,
-              coreAddress,
-            }),
-          loading: updatingFollowing,
-        },
+        // Following needs key-value storage on this deployment.
+        ...(KVPK_ENABLED
+          ? [
+              {
+                name: following ? t('button.unfollow') : t('button.follow'),
+                Icon: CheckRounded,
+                onChoose: () =>
+                  (following ? setUnfollowing : setFollowing)({
+                    chainId,
+                    coreAddress,
+                  }),
+                loading: updatingFollowing,
+              },
+            ]
+          : []),
         ...dao.accounts.map(({ chainId, address, type }, accountIndex) => ({
           name:
             copied === accountIndex

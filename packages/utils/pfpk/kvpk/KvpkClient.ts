@@ -2,7 +2,7 @@ import { QueryClient, queryOptions } from '@tanstack/react-query'
 
 import { IQueryClient } from '@dao-dao/types'
 
-import { KVPK_API_HOSTNAME } from '../../constants'
+import { KVPK_API_HOSTNAME, KVPK_ENABLED } from '../../constants'
 import { PfpkClient, PfpkClientOptions } from '../PfpkClient'
 
 export type KvpkClientOptions = Omit<
@@ -92,6 +92,10 @@ export class KvpkClient extends PfpkClient {
   }): Promise<string> {
     const fullKey = this.getKey(key)
 
+    if (!KVPK_ENABLED) {
+      throw new Error('Key-value storage is not configured on this deployment.')
+    }
+
     await this.signAndSend({
       endpoint: '/set',
       data: {
@@ -130,6 +134,11 @@ export class KvpkClient extends PfpkClient {
   }> {
     const fullKey = this.getKey(key)
 
+    // No key-value storage on this deployment.
+    if (!KVPK_ENABLED) {
+      return { key: fullKey, value: null }
+    }
+
     const response = await fetch(this.urlPrefix + `/get/${uuid}/${fullKey}`)
     if (!response.ok) {
       throw new Error(
@@ -160,6 +169,11 @@ export class KvpkClient extends PfpkClient {
     }[]
   }> {
     const fullKey = this.getKey(prefix)
+
+    // No key-value storage on this deployment.
+    if (!KVPK_ENABLED) {
+      return { items: [] }
+    }
 
     const response = await fetch(this.urlPrefix + `/list/${uuid}/${fullKey}`)
     if (!response.ok) {

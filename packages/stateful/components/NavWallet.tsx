@@ -3,6 +3,7 @@ import { useSetRecoilState } from 'recoil'
 import { mergeProfilesVisibleAtom } from '@dao-dao/state'
 import { NavWallet as StatelessNavWallet } from '@dao-dao/stateless'
 import { StatefulNavWalletProps } from '@dao-dao/types'
+import { INBOX_ENABLED } from '@dao-dao/utils'
 
 import {
   useEntity,
@@ -40,6 +41,10 @@ export const NavWallet = (props: StatefulNavWalletProps) => {
       mode: 'popup',
     })
   } catch {}
+  // Hide the inbox when it is not configured on this deployment.
+  if (!INBOX_ENABLED) {
+    inbox = undefined
+  }
 
   return (
     <SuspenseLoader

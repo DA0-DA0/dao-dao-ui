@@ -3,7 +3,8 @@ import {
   DaoCreatedModalProps,
   DaoCreatedModal as StatelessDaoCreatedModal,
 } from '@dao-dao/stateless'
-import { DaoSource, FollowState } from '@dao-dao/types'
+import { DaoCardProps, DaoSource } from '@dao-dao/types'
+import { KVPK_ENABLED } from '@dao-dao/utils'
 
 import { useFollowingDaos } from '../hooks'
 import { LinkWrapper } from './LinkWrapper'
@@ -26,14 +27,17 @@ export const DaoCreatedModal = ({
     chainId: itemProps.info.chainId,
     coreAddress: itemProps.info.coreAddress,
   }
-  const follow: FollowState = {
-    following: isFollowing(followedDao),
-    updatingFollowing,
-    onFollow: () =>
-      isFollowing(followedDao)
-        ? setUnfollowing(followedDao)
-        : setFollowing(followedDao),
-  }
+  // Following needs key-value storage on this deployment.
+  const follow: DaoCardProps['follow'] = KVPK_ENABLED
+    ? {
+        following: isFollowing(followedDao),
+        updatingFollowing,
+        onFollow: () =>
+          isFollowing(followedDao)
+            ? setUnfollowing(followedDao)
+            : setFollowing(followedDao),
+      }
+    : { hide: true }
 
   return (
     <ChainProvider chainId={itemProps.info.chainId}>

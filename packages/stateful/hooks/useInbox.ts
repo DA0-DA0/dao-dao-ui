@@ -7,6 +7,7 @@ import {
 } from '@dao-dao/state/recoil'
 import { useCachedLoadingWithError } from '@dao-dao/stateless'
 import { InboxState } from '@dao-dao/types'
+import { INBOX_ENABLED } from '@dao-dao/utils'
 
 import { useProfile } from './useProfile'
 import { useOnWebSocketMessage } from './useWebSocket'
@@ -19,15 +20,18 @@ export const useInbox = (): InboxState => {
 
   // Refresh when any inbox items are added.
   useOnWebSocketMessage(
-    uniquePublicKeys.loading
+    !INBOX_ENABLED || uniquePublicKeys.loading
       ? []
       : uniquePublicKeys.data.map(({ bech32Hash }) => `inbox_${bech32Hash}`),
     'add',
     refresh
   )
 
-  // Refresh every minute.
+  // Refresh every minute, unless there is no inbox on this deployment.
   useEffect(() => {
+    if (!INBOX_ENABLED) {
+      return
+    }
     const interval = setInterval(() => refresh(), 60 * 1000)
     return () => clearInterval(interval)
   }, [refresh])

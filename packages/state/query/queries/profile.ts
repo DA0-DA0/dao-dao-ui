@@ -13,6 +13,7 @@ import {
 import {
   MAINNET,
   PFPK_API_BASE,
+  PFPK_ENABLED,
   STARGAZE_NAMES_CONTRACT,
   getChainForChainId,
   getCosmWasmClientForChainId,
@@ -108,7 +109,8 @@ export const fetchPfpkProfileInfo = async ({
 }: {
   bech32Hash: string
 }): Promise<PfpkProfile> => {
-  if (!bech32Hash) {
+  // No profile service on this deployment.
+  if (!bech32Hash || !PFPK_ENABLED) {
     return makeEmptyPfpkProfile()
   }
 
@@ -215,7 +217,8 @@ export const searchProfilesByNamePrefix = async ({
   chainId: string
   namePrefix: string
 }): Promise<ResolvedProfile[]> => {
-  if (namePrefix.length < 3) {
+  // No profile service on this deployment.
+  if (namePrefix.length < 3 || !PFPK_ENABLED) {
     return []
   }
 

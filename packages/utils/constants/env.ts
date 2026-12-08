@@ -9,6 +9,7 @@ import {
   EnvConfigError,
   isEnvDisabled,
   isEnvSet,
+  isEnvUrlSet,
   parseChainEndpoints,
   parseChainIdList,
   parseEnvList,
@@ -264,13 +265,32 @@ export const KVPK_API_HOSTNAME = isValidUrl(KVPK_API_BASE)
   ? new URL(KVPK_API_BASE).hostname
   : ''
 
-// Single DAO Mode
-export const SINGLE_DAO_MODE =
-  process.env.NEXT_PUBLIC_SINGLE_DAO_MODE === 'true'
-
 // Kado API (https://docs.kado.money)
 export const KADO_API_KEY = process.env.NEXT_PUBLIC_KADO_API_KEY as string
 
 // Web Push
 export const WEB_PUSH_PUBLIC_KEY = process.env
   .NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY as string
+
+// Retroactive compensation (payroll) module API.
+export const RETROACTIVE_COMPENSATION_API_BASE = process.env
+  .NEXT_PUBLIC_RETROACTIVE_COMPENSATION_API_BASE as string
+
+// Optional services. Each feature is hidden or turned off, with no request
+// sent, when its setting is empty or `none`. KVPK, the inbox, the Discord
+// notifier and retroactive compensation authenticate with tokens issued by the
+// profile service (PFPK), so they are also off when PFPK is off.
+export const PFPK_ENABLED = isEnvUrlSet(PFPK_API_BASE)
+export const KVPK_ENABLED = PFPK_ENABLED && isEnvUrlSet(KVPK_API_BASE)
+export const INBOX_ENABLED = PFPK_ENABLED && isEnvUrlSet(INBOX_API_BASE)
+export const WEB_PUSH_ENABLED = INBOX_ENABLED && isEnvSet(WEB_PUSH_PUBLIC_KEY)
+export const DISCORD_NOTIFIER_ENABLED =
+  PFPK_ENABLED && isEnvUrlSet(DISCORD_NOTIFIER_API_BASE)
+export const RETROACTIVE_COMPENSATION_ENABLED =
+  PFPK_ENABLED && isEnvUrlSet(RETROACTIVE_COMPENSATION_API_BASE)
+export const SEARCH_ENABLED =
+  isEnvUrlSet(SEARCH_HOST) && isEnvSet(SEARCH_API_KEY)
+export const KADO_ENABLED = isEnvSet(KADO_API_KEY)
+export const FAST_AVERAGE_COLOR_ENABLED = isEnvUrlSet(
+  FAST_AVERAGE_COLOR_API_TEMPLATE
+)

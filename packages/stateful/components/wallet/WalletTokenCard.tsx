@@ -31,6 +31,8 @@ import {
 } from '@dao-dao/types'
 import {
   CHAIN_GAS_MULTIPLIER,
+  KADO_ENABLED,
+  KVPK_ENABLED,
   getActionBuilderPrefillPath,
   getNativeTokenForChainId,
   getSupportedChainConfig,
@@ -207,7 +209,9 @@ export const WalletTokenCard = (props: TokenCardInfo) => {
     }
   }
 
-  const kadoModalEnabled = !!getSupportedChainConfig(props.token.chainId)?.kado
+  // Kado needs an API key on this deployment.
+  const kadoModalEnabled =
+    KADO_ENABLED && !!getSupportedChainConfig(props.token.chainId)?.kado
 
   return (
     <ChainProvider chainId={props.token.chainId}>
@@ -274,7 +278,8 @@ export const WalletTokenCard = (props: TokenCardInfo) => {
               : []),
           ],
           extraSections:
-            isHidden === undefined
+            // Hiding balances needs key-value storage on this deployment.
+            !KVPK_ENABLED || isHidden === undefined
               ? undefined
               : [
                   {

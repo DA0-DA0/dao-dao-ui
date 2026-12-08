@@ -190,3 +190,74 @@ describe('invalid values fail at load', () => {
     )
   })
 })
+
+describe('optional service flags', () => {
+  const SERVICES = {
+    NEXT_PUBLIC_PFPK_API_BASE: 'https://pfpk.daodao.zone',
+    NEXT_PUBLIC_KVPK_API_BASE: 'https://kvpk.daodao.zone',
+    NEXT_PUBLIC_INBOX_API_BASE: 'https://inbox.daodao.zone',
+    NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY: 'BIB5MGacpO1AsiCW',
+    NEXT_PUBLIC_DISCORD_NOTIFIER_API_BASE:
+      'https://discord-notifier.daodao.zone',
+    NEXT_PUBLIC_RETROACTIVE_COMPENSATION_API_BASE:
+      'https://retroactive-compensation.daodao.zone',
+    NEXT_PUBLIC_SEARCH_HOST: 'https://search.indexer.zone',
+    NEXT_PUBLIC_SEARCH_API_KEY: 'key',
+    NEXT_PUBLIC_KADO_API_KEY: 'kado',
+    NEXT_PUBLIC_FAST_AVERAGE_COLOR_API_TEMPLATE:
+      'https://fac.withoutdoing.com/URL',
+  }
+  const FLAGS = [
+    'PFPK_ENABLED',
+    'KVPK_ENABLED',
+    'INBOX_ENABLED',
+    'WEB_PUSH_ENABLED',
+    'DISCORD_NOTIFIER_ENABLED',
+    'RETROACTIVE_COMPENSATION_ENABLED',
+    'SEARCH_ENABLED',
+    'KADO_ENABLED',
+    'FAST_AVERAGE_COLOR_ENABLED',
+  ] as const
+
+  test('every service is on with the values in .env.mainnet', async () => {
+    const env = await loadEnv(true, SERVICES)
+    for (const flag of FLAGS) {
+      expect(env[flag]).toBe(true)
+    }
+  })
+
+  test.each(['', 'none'])('every service is off with %j', async (value) => {
+    const env = await loadEnv(
+      true,
+      Object.fromEntries(Object.keys(SERVICES).map((name) => [name, value]))
+    )
+    for (const flag of FLAGS) {
+      expect(env[flag]).toBe(false)
+    }
+  })
+
+  test('services that use profile tokens are off without PFPK', async () => {
+    const env = await loadEnv(true, {
+      ...SERVICES,
+      NEXT_PUBLIC_PFPK_API_BASE: 'none',
+    })
+    expect(env.PFPK_ENABLED).toBe(false)
+    expect(env.KVPK_ENABLED).toBe(false)
+    expect(env.INBOX_ENABLED).toBe(false)
+    expect(env.WEB_PUSH_ENABLED).toBe(false)
+    expect(env.DISCORD_NOTIFIER_ENABLED).toBe(false)
+    expect(env.RETROACTIVE_COMPENSATION_ENABLED).toBe(false)
+    // Independent services stay on.
+    expect(env.SEARCH_ENABLED).toBe(true)
+    expect(env.KADO_ENABLED).toBe(true)
+    expect(env.FAST_AVERAGE_COLOR_ENABLED).toBe(true)
+  })
+
+  test('search needs both the host and the key', async () => {
+    const env = await loadEnv(true, {
+      ...SERVICES,
+      NEXT_PUBLIC_SEARCH_API_KEY: '',
+    })
+    expect(env.SEARCH_ENABLED).toBe(false)
+  })
+})

@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useTranslation } from 'react-i18next'
 
 import { EntityType, WalletProfileHeaderProps } from '@dao-dao/types'
+import { PFPK_ENABLED } from '@dao-dao/utils'
 
 import { ProfileImage, ProfileNameDisplayAndEditor } from '../profile'
 import { StatusCard } from '../StatusCard'
@@ -19,6 +20,8 @@ export const WalletProfileHeader = ({
 }: WalletProfileHeaderProps) => {
   const { t } = useTranslation()
   const canEditProfile =
+    // Profiles can only be edited when this deployment has a profile service.
+    PFPK_ENABLED &&
     editable &&
     profile &&
     !profile.loading &&

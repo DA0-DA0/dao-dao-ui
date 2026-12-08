@@ -13,7 +13,7 @@ import {
   InboxItemRendererProps,
   InboxItemTypeJoinedDaoData,
 } from '@dao-dao/types'
-import { formatDate, formatDateTimeTz } from '@dao-dao/utils'
+import { KVPK_ENABLED, formatDate, formatDateTimeTz } from '@dao-dao/utils'
 
 import { useFollowingDaos } from '../../../hooks'
 import { ButtonLink } from '../../ButtonLink'
@@ -87,27 +87,30 @@ export const JoinedDaoRenderer = ({
         </div>
       </ButtonLink>
 
-      <div className="absolute top-0 bottom-0 right-12 flex flex-row items-center">
-        <Button
-          disabled={updatingFollowing}
-          loading={updatingFollowing && loadingFollowing}
-          onClick={(e) => {
-            e.stopPropagation()
-            setLoadingFollowing(true)
-            setFollowing({
-              chainId,
-              coreAddress: dao,
-            }).then((success) => {
-              if (success) {
-                clear()
-              }
-            })
-          }}
-          variant="ghost"
-        >
-          {t('button.follow')}
-        </Button>
-      </div>
+      {/* Following needs key-value storage on this deployment. */}
+      {KVPK_ENABLED && (
+        <div className="absolute top-0 bottom-0 right-12 flex flex-row items-center">
+          <Button
+            disabled={updatingFollowing}
+            loading={updatingFollowing && loadingFollowing}
+            onClick={(e) => {
+              e.stopPropagation()
+              setLoadingFollowing(true)
+              setFollowing({
+                chainId,
+                coreAddress: dao,
+              }).then((success) => {
+                if (success) {
+                  clear()
+                }
+              })
+            }}
+            variant="ghost"
+          >
+            {t('button.follow')}
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

@@ -7,6 +7,7 @@ import {
 } from '@dao-dao/types'
 import {
   INBOX_API_BASE,
+  INBOX_ENABLED,
   MAINNET,
   isChainEnabled,
   maybeGetChainForChainId,
@@ -43,6 +44,11 @@ export const inboxItemsSelector = selectorFamily<
   get:
     ({ walletBech32Hash, fallbackChainId, type }) =>
     async ({ get }) => {
+      // No inbox on this deployment.
+      if (!INBOX_ENABLED) {
+        return []
+      }
+
       const temporaryClearedInboxLoadedItemWithDatas = get(
         temporaryClearedInboxItemsAtom(walletBech32Hash)
       )

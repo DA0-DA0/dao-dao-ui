@@ -14,6 +14,7 @@ import {
   SupportedChainIndexerMode,
 } from '@dao-dao/types'
 import {
+  SEARCH_ENABLED,
   getConfiguredChains,
   getDisplayNameForChainId,
   getFallbackImage,
@@ -44,9 +45,12 @@ export const useFollowingAndFilteredDaosSections = ({
 }: UseFilteredDaosSectionOptions): CommandModalContextSection[] => {
   const { t } = useTranslation()
 
-  const chains = getSupportedChains({
-    indexer: [SupportedChainIndexerMode.Tx, SupportedChainIndexerMode.All],
-  })
+  // Search needs the search service on this deployment and an indexed chain.
+  const chains = SEARCH_ENABLED
+    ? getSupportedChains({
+        indexer: [SupportedChainIndexerMode.Tx, SupportedChainIndexerMode.All],
+      })
+    : []
   const featuredDaosLoading = useLoadingFeaturedDaoCards()
   const followingDaosLoading = useLoadingFollowingDaos()
   const { getDaoPath } = useDaoNavHelpers()

@@ -1,6 +1,9 @@
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
+// Loading the chain and client modules fresh for each test is slow.
+vi.setConfig({ testTimeout: 60_000 })
+
 import { ChainId } from '@dao-dao/types'
 
 // Load the stats queries and the indexer client with the real chain list
