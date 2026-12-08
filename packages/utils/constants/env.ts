@@ -1,7 +1,7 @@
 // Constants derived from environment variables.
 //
-// Every NEXT_PUBLIC_* variable must be read with a literal
-// `process.env.NEXT_PUBLIC_NAME` expression so Next.js inlines it in the browser
+// Every NEXT_PUBLIC_* variable must be read with a literal property access,
+// such as process.env.NEXT_PUBLIC_MAINNET, so Next.js inlines it in the browser
 // bundle. See DEPLOYMENT.md for what each setting does.
 
 import { isValidUrl } from '../isValidUrl'
