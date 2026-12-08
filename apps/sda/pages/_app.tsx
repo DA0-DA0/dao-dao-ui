@@ -42,7 +42,15 @@ import {
   SITE_IMAGE,
   SITE_TITLE,
   SITE_URL,
+  getPlausibleSettings,
 } from '@dao-dao/utils'
+
+const plausibleSettings = getPlausibleSettings({
+  siteUrl: SITE_URL,
+  domain: PLAUSIBLE_DOMAIN,
+  disabled: PLAUSIBLE_DISABLED,
+  defaultDomain: 'dao.daodao.zone',
+})
 
 const InnerApp = ({
   Component,
@@ -87,10 +95,10 @@ const InnerApp = ({
 
   return (
     <PlausibleProvider
-      domain={PLAUSIBLE_DOMAIN || 'dao.daodao.zone'}
-      // Only force analytics off when turned off. Otherwise next-plausible only
-      // loads the script in production.
-      enabled={PLAUSIBLE_DISABLED ? false : undefined}
+      domain={plausibleSettings.domain}
+      // Forced off on other deployments without their own domain and when set
+      // to none. Otherwise next-plausible only loads the script in production.
+      enabled={plausibleSettings.enabled}
       scriptProps={{
         src: PLAUSIBLE_SCRIPT_SRC,
         // @ts-ignore

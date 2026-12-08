@@ -38,13 +38,21 @@ run on the server.
 
 With no configuration beyond the network and domain, a deployment still uses
 infrastructure that DAO DAO runs for daodao.zone: the indexer and websocket,
-the IPFS gateway, the image proxy and analytics. Each of these is a choice in [section 2](#2-inputs-to-gather). DAO DAO does not guarantee that
+the IPFS gateway and the image proxy. Each of these is a choice in [section 2](#2-inputs-to-gather). DAO DAO does not guarantee that
 its services are available to other deployments, so for each one decide whether
 to keep it, run your own, or turn it off.
 
 Error reporting (Sentry) is only turned on for DAO DAO's own deployments
 (sites on daodao.zone and its subdomains). Every other deployment sends no
 errors to Sentry, and there is nothing to configure.
+
+Analytics (Plausible) works the same way by default: only DAO DAO's own
+deployments report page views, into DAO DAO's analytics. Every other deployment
+sends no analytics unless you set `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` to your own
+Plausible site, together with `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC` and
+`NEXT_PUBLIC_PLAUSIBLE_API` for your Plausible host (for example
+`https://plausible.io/js/script.js` and `https://plausible.io/api/event`).
+`none` always turns analytics off.
 
 `NEXT_PUBLIC_*` variables are inlined into the app when it is built. Changing
 one needs a rebuild and redeploy. Variables without that prefix are read by the
@@ -93,7 +101,7 @@ then the chain registry, as it does today.
 | Per-file upload limit          | Largest upload in megabytes                                                                                                                                                  | No                          | `3`                                                                               | Your decision (stay under 4 on Vercel)      | `NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB`                                                           |
 | Image proxy                    | Proxies non-IPFS images                                                                                                                                                      | No                          | `https://img-proxy.daodao.zone/?url=URL`                                          | Your decision; `none` loads images directly | `NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE`                                                              |
 | Fallback link for other chains | Where the "chain not supported" page sends users                                                                                                                             | No                          | `https://daodao.zone` (mainnet) or `https://testnet.daodao.zone`                  | Your decision; `none` hides the link        | `NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL`                                                    |
-| Analytics                      | Plausible domain, or `none`                                                                                                                                                  | Yes                         | Reports into DAO DAO's analytics as `daodao.zone`                                 | https://plausible.io                        | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`, `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC`, `NEXT_PUBLIC_PLAUSIBLE_API` |
+| Analytics                      | Your own Plausible site, to collect page views                                                                                                                               | If you want analytics       | Off                                                                               | https://plausible.io                        | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`, `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC`, `NEXT_PUBLIC_PLAUSIBLE_API` |
 | Iframe parents                 | Sites allowed to embed this app with wallet access                                                                                                                           | No                          | daodao.zone, dao.daodao.zone, app.osmosis.zone, localhost:3000 (plus your domain) | Your decision                               | `NEXT_PUBLIC_ALLOWED_IFRAME_PARENT_ORIGINS`                                                     |
 | Source repository              | The public repository linked from the footer together with the deployed commit. If you changed the code, this must be your own public source (the code is AGPL-3.0 licensed) | Yes, if the code is changed | `https://github.com/DA0-DA0/dao-dao-ui`                                           | Your fork's public URL                      | `NEXT_PUBLIC_SOURCE_REPOSITORY_URL`                                                             |
 
@@ -258,7 +266,6 @@ NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=<project id>
 NEXT_PUBLIC_STARGAZE_GQL_INDEXER_URI=https://graphql.mainnet.stargaze-apis.com/graphql
 NEXT_PUBLIC_STARGAZE_URL_BASE=https://stargaze.zone
 NEXT_PUBLIC_STARGAZE_NAMES_CONTRACT=stars1fx74nkqkw2748av8j7ew7r3xt9cgjqduwn8m0ur5lhe49uhlsasszc5fhr
-NEXT_PUBLIC_PLAUSIBLE_DOMAIN=none
 ```
 
 A mistake in a new setting (bad JSON, an unknown chain ID, a URL without
@@ -487,9 +494,9 @@ rebuild; **server** values are read by the server at run time.
 | `NEXT_PUBLIC_RETROACTIVE_COMPENSATION_API_BASE`                                                    | No                      | none                                                           | Retroactive compensation module hidden                                                                                                                   | build  |
 | `NEXT_PUBLIC_KADO_API_KEY`                                                                         | No                      | none                                                           | Fiat on-ramp hidden                                                                                                                                      | build  |
 | `NEXT_PUBLIC_FAST_AVERAGE_COLOR_API_TEMPLATE`                                                      | No                      | none                                                           | No accent colors from DAO images                                                                                                                         | build  |
-| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`                                                                     | Recommended             | `daodao.zone` (dapp), `dao.daodao.zone` (SDA)                  | `none` turns analytics off. Unset reports into DAO DAO's analytics                                                                                       | build  |
-| `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC`                                                                 | No                      | `https://vis.daodao.zone/dao/dao.js`                           |                                                                                                                                                          | build  |
-| `NEXT_PUBLIC_PLAUSIBLE_API`                                                                        | No                      | `https://vis.daodao.zone/dao/event`                            |                                                                                                                                                          | build  |
+| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`                                                                     | No                      | Off, except on DAO DAO's own sites                             | DAO DAO's sites report as `daodao.zone` (SDA: `dao.daodao.zone`); others send nothing. Set your own domain to turn it on; `none` turns it off            | build  |
+| `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC`                                                                 | No                      | `https://vis.daodao.zone/dao/dao.js`                           | Point at your Plausible host when you set your own domain                                                                                                | build  |
+| `NEXT_PUBLIC_PLAUSIBLE_API`                                                                        | No                      | `https://vis.daodao.zone/dao/event`                            | Point at your Plausible host when you set your own domain                                                                                                | build  |
 | `NEXT_PUBLIC_SDA_DEFAULT_DAO_ADDRESS`                                                              | SDA only                | none                                                           | The SDA's root URL does not redirect to a DAO                                                                                                            | build  |
 | `NEXT_PUBLIC_DAPP_URL`                                                                             | No, SDA only            | `https://daodao.zone` or `https://testnet.daodao.zone`         |                                                                                                                                                          | build  |
 
@@ -567,4 +574,5 @@ The single DAO app (`apps/sda`) is deployed the same way with these changes:
   `pnpm sda start`, and root directory `apps/sda` on Vercel.
 - Set `NEXT_PUBLIC_SDA_DEFAULT_DAO_ADDRESS` to the DAO it shows.
 - `NEXT_PUBLIC_DAPP_URL` sets where its "open in DAO DAO" link points.
-- The default Plausible domain is `dao.daodao.zone`.
+- On DAO DAO's own deployments the default Plausible domain is
+  `dao.daodao.zone`.
