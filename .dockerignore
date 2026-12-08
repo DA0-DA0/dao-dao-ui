@@ -1,6 +1,25 @@
-node_modules
+# Docker builds use the repository root as the context (see apps/*/Dockerfile).
+
+# Dependencies and build output are recreated inside the image.
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/coverage
+apps/*/public/locales
+apps/*/public/version.json
+
+# Local env files can hold secrets and would override the image's settings.
+# Pass build settings with the ENV_FILE build argument and secrets at runtime.
+**/.env
+**/.env*.local
+
 .git
+.github
+.vercel
+**/.DS_Store
+**/*.log
+**/test-results
+**/playwright-report
+**/.vscode
 .gitignore
-.vscode
-.next
-.turbo

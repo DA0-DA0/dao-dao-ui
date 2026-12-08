@@ -92,18 +92,13 @@ If something is misconfigured, check out the docs for
 
 ### Building Docker Images
 
-To create a dockerized image, simply run the following commands:
-
-#### For DAPP
-
-```sh
-docker-compose build dapp --build-arg BUILDPLATFORM=linux/arm64 --build-arg TARGETPLATFORM=linux/amd64
-```
-
-#### For SDA
+`apps/dapp/Dockerfile` and `apps/sda/Dockerfile` build images that run the apps
+with Node.js 22. Build them from the repository root, for example with Docker
+Compose:
 
 ```sh
-docker-compose build sda --build-arg BUILDPLATFORM=linux/arm64 --build-arg TARGETPLATFORM=linux/amd64
+GIT_COMMIT_SHA=$(git rev-parse HEAD) docker-compose build dapp --build-arg BUILDPLATFORM=linux/arm64 --build-arg TARGETPLATFORM=linux/amd64
+GIT_COMMIT_SHA=$(git rev-parse HEAD) docker-compose build sda --build-arg BUILDPLATFORM=linux/arm64 --build-arg TARGETPLATFORM=linux/amd64
 ```
 
 **Note:** Set the `DAPP_IMAGE` and `SDA_IMAGE` environment variables to your desired image names, e.g.:
@@ -112,6 +107,10 @@ docker-compose build sda --build-arg BUILDPLATFORM=linux/arm64 --build-arg TARGE
 DAPP_IMAGE=da0-da0/dao-app-dapp:v0.0.2
 SDA_IMAGE=da0-da0/dao-app-sda:v0.0.2
 ```
+
+By default the images use DAO DAO's own mainnet settings. To build and run an
+image with your own settings, see the Docker section of
+[DEPLOYMENT.md](./DEPLOYMENT.md#docker).
 
 These commands will build the images for the specified platforms. Just replace `linux/arm64` and `linux/amd64` with your machine's platform and the intended platform for the image, respectively.
 

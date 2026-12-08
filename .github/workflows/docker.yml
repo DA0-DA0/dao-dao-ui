@@ -1,0 +1,100 @@
+name: Docker
+
+# Builds the app images and checks that they start. Nothing is pushed to a
+# registry. Runs only when files that affect the images change.
+
+on:
+  push:
+    branches:
+      - main
+      - development
+    paths:
+      - .github/workflows/docker.yml
+      - .dockerignore
+      - docker-compose.yml
+      - apps/*/Dockerfile
+      - apps/*/.env.mainnet
+      - apps/*/package.json
+      - apps/*/next.config.js
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - patches/**
+      - packages/utils/scripts/write-version-json.mjs
+  pull_request:
+    branches:
+      - main
+      - development
+    paths:
+      - .github/workflows/docker.yml
+      - .dockerignore
+      - docker-compose.yml
+      - apps/*/Dockerfile
+      - apps/*/.env.mainnet
+      - apps/*/package.json
+      - apps/*/next.config.js
+      - package.json
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - patches/**
+      - packages/utils/scripts/write-version-json.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.app }} image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [dapp, sda]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: |
+          docker build \
+            --file apps/${{ matrix.app }}/Dockerfile \
+            --build-arg GIT_COMMIT_SHA=${{ github.sha }} \
+            --tag dao-dao-${{ matrix.app }}:ci \
+            .
+
+      - name: Start the image and check it serves
+        run: |
+          docker run --detach --name app --publish 3000:3000 dao-dao-${{ matrix.app }}:ci
+
+          for i in $(seq 1 60); do
+            if curl --silent --fail --output version.json http://127.0.0.1:3000/version.json; then
+              break
+            fi
+            sleep 2
+          done
+          cat version.json
+
+          # /version.json records the app and the commit passed as a build argument.
+          node -e '
+            const v = JSON.parse(require("fs").readFileSync("version.json", "utf8"))
+            if (v.app !== process.argv[1] || v.commit !== process.argv[2]) {
+              console.error("Unexpected /version.json")
+              process.exit(1)
+            }
+          ' ${{ matrix.app }} ${{ github.sha }}
+
+          # The home page renders.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 60 http://127.0.0.1:3000/)
+          echo "GET / returned $status"
+          test "$status" -ge 200 && test "$status" -lt 400
+
+      - name: Show server logs
+        if: always()
+        run: docker logs app || true
+
+      - name: Disk usage
+        if: always()
+        run: |
+          df -h /
+          docker system df || true

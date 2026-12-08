@@ -11,7 +11,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseEnv } from 'node:util'
+// Namespace import: `parseEnv` only exists from Node.js 20.12, and a named
+// import of a missing export would throw before this script could run.
+import * as nodeUtil from 'node:util'
 
 /**
  * Default public source repository, matching NEXT_PUBLIC_SOURCE_REPOSITORY_URL
@@ -40,11 +42,55 @@ export const resolveRepositoryUrl = (env) => {
 }
 
 /**
+ * Minimal .env parser used when Node.js has no `util.parseEnv` (before 20.12).
+ * Supports `KEY=value`, an optional `export ` prefix, `#` comments, and single,
+ * double or backtick quotes (double quotes expand `\n`). Quoted values may span
+ * lines.
+ */
+export const fallbackParseEnv = (content) => {
+  const result = {}
+  const pattern =
+    /^[ \t]*(?:export[ \t]+)?([\w.-]+)[ \t]*=[ \t]*('(?:\\'|[^'])*'|"(?:\\"|[^"])*"|`(?:\\`|[^`])*`|[^#\n]*)?[ \t]*(?:#.*)?$/gm
+  const text = content.replace(/\r\n?/g, '\n')
+  let match
+  while ((match = pattern.exec(text)) !== null) {
+    const [, key, rawValue = ''] = match
+    let value = rawValue.trim()
+    const quote = value[0]
+    if (
+      value.length >= 2 &&
+      (quote === '"' || quote === "'" || quote === '`') &&
+      value.endsWith(quote)
+    ) {
+      value = value.slice(1, -1)
+      if (quote === '"') {
+        value = value.replace(/\\n/g, '\n').replace(/\\r/g, '\r')
+      }
+    }
+    result[key] = value
+  }
+  return result
+}
+
+/**
+ * Parse .env file content with Node.js's parser when available, otherwise the
+ * fallback above.
+ */
+export const parseEnvContent = (content, nativeParseEnv = nodeUtil.parseEnv) =>
+  typeof nativeParseEnv === 'function'
+    ? nativeParseEnv(content)
+    : fallbackParseEnv(content)
+
+/**
  * Read the app's env files the way Next.js does for a production build, so
  * values in .env.local reach this script. Values already in the environment
  * win.
  */
-export const loadAppEnv = (appDir, env = process.env) => {
+export const loadAppEnv = (
+  appDir,
+  env = process.env,
+  nativeParseEnv = nodeUtil.parseEnv
+) => {
   const merged = {}
   for (const file of [
     '.env',
@@ -55,7 +101,10 @@ export const loadAppEnv = (appDir, env = process.env) => {
     const path = join(appDir, file)
     if (existsSync(path)) {
       try {
-        Object.assign(merged, parseEnv(readFileSync(path, 'utf8')))
+        Object.assign(
+          merged,
+          parseEnvContent(readFileSync(path, 'utf8'), nativeParseEnv)
+        )
       } catch {}
     }
   }

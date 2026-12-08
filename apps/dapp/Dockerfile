@@ -1,30 +1,51 @@
-# Use the official Node.js image as the base
-FROM node:22
-# Set the working directory to /app
+# DAO DAO dApp (https://daodao.zone) image. Build from the repository root:
+#
+#   docker build -f apps/dapp/Dockerfile \
+#     --build-arg GIT_COMMIT_SHA=$(git rev-parse HEAD) -t dao-dao-dapp .
+#   docker run -p 3000:3000 dao-dao-dapp
+#
+# See "Docker" in DEPLOYMENT.md for the build arguments and runtime settings.
+
+# Node.js 22, matching CI and the Vercel deployments.
+FROM node:22-bookworm
+
+# Env file with the build settings (NEXT_PUBLIC_* values are fixed at build
+# time). The default matches daodao.zone. Pass a path inside the build context
+# to use your own.
+ARG ENV_FILE=apps/dapp/.env.mainnet
+# Commit recorded in /version.json and the footer's source link. The build
+# context has no .git folder, so pass it explicitly.
+ARG GIT_COMMIT_SHA=
+# Heap limit for the build. Public CI runners have 16 GB of memory; leave room
+# outside V8.
+ARG BUILD_NODE_OPTIONS=--max-old-space-size=8192
+
+ENV NEXT_TELEMETRY_DISABLED=1 \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+
+# Use the pnpm version pinned in package.json.
+RUN corepack enable
+
 WORKDIR /app
 
-# Copy env variables
-COPY ./apps/dapp/.env.mainnet .env.local
+# Download dependencies using only the lockfile, so this layer is cached until
+# the lockfile changes.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
+RUN pnpm fetch --frozen-lockfile
 
-# Copy the package.json and pnpm files
-COPY package*.json pnpm-lock.yaml pnpm-workspace.yaml ./
-
-# Install the workspace dependencies using pnpm first
-RUN pnpm install
-
-# Copy entire repo into the docker container
 COPY . .
+RUN pnpm install --offline --frozen-lockfile
 
-# Change to the apps/dapp directory
-WORKDIR /app/apps/dapp
+# Next.js reads env files from the app folder, not the repository root.
+# .env.production replaces any copy in the build context, and .dockerignore
+# keeps .env and .env*.local out, so the build uses exactly this file.
+COPY ${ENV_FILE} apps/dapp/.env.production
 
-# Install the dependencies specifically for dapp
-RUN pnpm install --network-timeout 900000
+RUN NODE_OPTIONS="$BUILD_NODE_OPTIONS" GIT_COMMIT_SHA="$GIT_COMMIT_SHA" \
+    pnpm dapp build
 
-# Build the DAPP, make sure build doesnt crash 
-ENV NODE_OPTIONS=--max_old_space_size=8192
-
-# default
-RUN pnpm build 
+ENV NODE_ENV=production \
+    PORT=3000
 EXPOSE 3000
-CMD ["pnpm", "run", "start"]
+CMD ["pnpm", "dapp", "start"]
