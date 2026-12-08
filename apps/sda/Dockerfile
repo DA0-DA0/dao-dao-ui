@@ -36,7 +36,9 @@ COPY patches ./patches
 RUN pnpm fetch --frozen-lockfile
 
 COPY . .
-RUN pnpm install --offline --frozen-lockfile
+# CI=true lets pnpm replace the node_modules folder that `pnpm fetch` created
+# without asking for confirmation on a terminal.
+RUN CI=true pnpm install --offline --frozen-lockfile
 
 # Next.js reads env files from the app folder, not the repository root.
 # .env.production replaces any copy in the build context, and .dockerignore
