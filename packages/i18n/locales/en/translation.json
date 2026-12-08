@@ -2174,6 +2174,8 @@
     "skipGo": "Skip Go",
     "slashAmountToRegister": "Slash amount to register",
     "sortBy": "Sort by",
+    "sourceCode": "Source code",
+    "sourceCodeAtCommit": "Source code ({{commit}})",
     "spend": "Spend",
     "stake": "Stake",
     "staked": "Staked",

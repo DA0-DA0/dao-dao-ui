@@ -36,6 +36,8 @@ const NOT_OPERATOR_SETTINGS = new Set([
   // operator setting.
   'SENTRY_DSN',
   'NEXT_PUBLIC_SENTRY_DSN',
+  // Set by the apps' next.config.js from the generated public/version.json.
+  'SOURCE_COMMIT_SHA',
 ])
 
 // Only the SDA reads these.

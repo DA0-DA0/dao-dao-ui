@@ -222,6 +222,19 @@ export const PLAUSIBLE_API = parseRequiredEnvUrl(
   'https://vis.daodao.zone/dao/event'
 )
 
+// Public source code repository of this deployment, linked from the footer
+// together with the commit the site was built from. Forks with changes must
+// point this at their own public source (AGPL).
+export const SOURCE_REPOSITORY_URL = parseRequiredEnvUrl(
+  'NEXT_PUBLIC_SOURCE_REPOSITORY_URL',
+  process.env.NEXT_PUBLIC_SOURCE_REPOSITORY_URL,
+  'https://github.com/DA0-DA0/dao-dao-ui'
+)
+// The commit this site was built from. The apps' next.config.js sets it from
+// the generated public/version.json, so it matches /version.json. Empty when
+// unknown.
+export const SOURCE_COMMIT_SHA = process.env.SOURCE_COMMIT_SHA || undefined
+
 // The DAO DAO app the SDA links to.
 export const DAPP_URL = parseRequiredEnvUrl(
   'NEXT_PUBLIC_DAPP_URL',

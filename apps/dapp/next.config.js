@@ -16,8 +16,28 @@ const sentryWebpackPluginOptions = {
 
 const { i18n } = require('./next-i18next.config')
 
+// The commit written to public/version.json by `build:version`, which runs
+// before every build. The footer links to it, so it matches /version.json.
+const readSourceCommit = () => {
+  try {
+    return (
+      JSON.parse(
+        require('fs').readFileSync(
+          require('path').join(__dirname, 'public/version.json'),
+          'utf8'
+        )
+      ).commit || ''
+    )
+  } catch {
+    return ''
+  }
+}
+
 /** @type {import("next").NextConfig} */
 const config = {
+  env: {
+    SOURCE_COMMIT_SHA: readSourceCommit(),
+  },
   transpilePackages: [
     '@dao-dao/stateless',
     '@dao-dao/utils',
