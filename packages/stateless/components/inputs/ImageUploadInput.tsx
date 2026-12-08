@@ -2,7 +2,7 @@ import imageCompression from 'browser-image-compression'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
-import { UPLOAD_MAX_FILE_SIZE_MB } from '@dao-dao/utils'
+import { UPLOAD_MAX_FILE_SIZE_MB, uploadFetch } from '@dao-dao/utils'
 
 import { useUploadsEnabled } from '../../hooks/useUploadsEnabled'
 import { ImageDropInput, ImageDropInputProps } from './ImageDropInput'
@@ -54,7 +54,7 @@ export const ImageUploadInput = ({
       form.append('image', file)
 
       // Next.js API route.
-      const response = await fetch('/api/uploadImage', {
+      const response = await uploadFetch('/api/uploadImage', {
         method: 'POST',
         body: form,
       })

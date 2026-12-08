@@ -30,6 +30,11 @@ export type UsePfpkClientOptions = {
    * Optionally override the current chain context.
    */
   chainId?: string
+  /**
+   * Whether to load the wallet's account (its public key) up front. Defaults
+   * to true.
+   */
+  loadAccount?: boolean
 }
 
 /**
@@ -41,6 +46,7 @@ export const usePfpkClientOptions = ({
   apiUrl,
   defaultSignatureType = 'DAO DAO Auth',
   chainId,
+  loadAccount = true,
 }: UsePfpkClientOptions = {}) => {
   const { t } = useTranslation()
   const queryClient = useDependencyTrackedQueryClient()
@@ -50,7 +56,7 @@ export const usePfpkClientOptions = ({
     isWalletConnected,
   } = useWallet({
     chainId,
-    loadAccount: true,
+    loadAccount,
   })
 
   const pfpkClientOptions: PfpkClientOptions = useMemo(

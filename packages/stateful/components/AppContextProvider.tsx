@@ -11,7 +11,7 @@ import {
 } from '@dao-dao/types'
 
 import { makeGenericContext } from '../command'
-import { useInbox, useWebSocket } from '../hooks'
+import { useInbox, useUploadAuthorizer, useWebSocket } from '../hooks'
 
 export const AppContextProvider = ({
   mode,
@@ -64,6 +64,9 @@ export const AppContextProvider = ({
 
   // Install service worker.
   useServiceWorker()
+
+  // Send the wallet login with uploads when the deployment requires it.
+  useUploadAuthorizer()
 
   return mode === DaoPageMode.Dapp ? (
     <DappContextProvider commonContext={commonContext}>

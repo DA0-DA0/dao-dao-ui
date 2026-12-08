@@ -560,6 +560,55 @@ export class PfpkClient {
   }
 
   /**
+   * Like `findOrCreateToken`, but never asks the wallet to sign. A new token is
+   * created only through an existing admin token. Resolves null when a
+   * signature would be needed.
+   */
+  async findOrCreateTokenSilently({
+    chainId,
+    ...filter
+  }: {
+    chainId?: string
+    audience: string
+    role?: string
+  }): Promise<string | null> {
+    const validToken = await this.findValidToken({
+      chainId,
+      ...filter,
+    })
+    if (validToken) {
+      return validToken
+    }
+
+    // Tokens for the profile service itself always need a signature.
+    if (filter.audience === PFPK_API_HOSTNAME) {
+      return null
+    }
+
+    const adminToken = await this.findValidToken({
+      chainId,
+      audience: PFPK_API_HOSTNAME,
+      role: PFPK_ADMIN_ROLE,
+    })
+    if (!adminToken) {
+      return null
+    }
+
+    // With a valid admin token, this uses token auth and does not sign.
+    const [{ token }] = await this.createTokens({
+      chainId,
+      tokens: [
+        {
+          audience: [filter.audience],
+          role: filter.role,
+        },
+      ],
+    })
+
+    return token
+  }
+
+  /**
    * Find a non-expired token for a given chain signer, optionally filtered by
    * audience and role. Throws if the signer is not prepared. Returns null if
    * not found.

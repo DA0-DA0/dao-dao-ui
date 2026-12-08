@@ -2,6 +2,8 @@ import { CloudDownloadRounded, CloudUploadRounded } from '@mui/icons-material'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { uploadFetch } from '@dao-dao/utils'
+
 import { useUploadsEnabled } from '../../hooks/useUploadsEnabled'
 import { FileDropInput, FileDropInputProps } from './FileDropInput'
 
@@ -30,7 +32,7 @@ export const FileUploadInput = ({
       form.append('file', file)
 
       // Next.js API route.
-      const response = await fetch('/api/uploadFile', {
+      const response = await uploadFetch('/api/uploadFile', {
         method: 'POST',
         body: form,
       })

@@ -37,6 +37,7 @@ import { TokenInfoResponse } from '@dao-dao/types/contracts/Cw20Base'
 import {
   DISTRIBUTION_COLORS,
   NEW_DAO_TOKEN_DECIMALS,
+  UploadLoginRequiredError,
   fetchUploadStatus,
   formatPercentOf100,
   humanReadableList,
@@ -45,6 +46,7 @@ import {
   isValidUrl,
   makeValidateAddress,
   transformIpfsUrlToHttpsIfNecessary,
+  uploadFetch,
   validateNativeTokenDenom,
   validatePercent,
   validatePositive,
@@ -369,14 +371,19 @@ export const GovernanceConfigurationInput = ({
     }
 
     const uploadImage = async () => {
-      // Next.js API route.
-      const response = await fetch('/api/uploadJson', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
+      // Next.js API route. This upload runs without a click, so it never asks
+      // the wallet to sign a login.
+      const response = await uploadFetch(
+        '/api/uploadJson',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ image: imageUrl }),
         },
-        body: JSON.stringify({ image: imageUrl }),
-      })
+        { interactive: false }
+      )
 
       if (!response.ok) {
         const fallback = `Failed to upload image metadata. Status: ${response.status} ${response.statusText}. Please try again.`
@@ -411,6 +418,14 @@ export const GovernanceConfigurationInput = ({
       }
 
       uploadImage().catch((e) => {
+        // If uploads need a login that is not available without a wallet
+        // prompt, create the token without image metadata, as above.
+        if (e instanceof UploadLoginRequiredError) {
+          setValue('creator.data.newInfo.metadataUrl', '')
+          setValue('creator.data.newInfo.metadataUrlImageUrl', imageUrl)
+          return
+        }
+
         console.error(e)
         toast.error(
           e instanceof Error

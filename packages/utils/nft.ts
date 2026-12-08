@@ -10,6 +10,7 @@ import {
 
 import { STARGAZE_URL_BASE } from './constants'
 import { transformIpfsUrlToHttpsIfNecessary } from './conversion'
+import { uploadFetch } from './upload'
 
 // If name is only a number, prefix with collection name. Fallback to token ID
 // if name does not exist.
@@ -44,7 +45,7 @@ export const uploadNft = async (
   }
 
   // Next.js API route.
-  const response = await fetch('/api/uploadNft', {
+  const response = await uploadFetch('/api/uploadNft', {
     method: 'POST',
     body: form,
   })
