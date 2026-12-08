@@ -3,9 +3,9 @@ import { nanoid } from 'nanoid'
 import { NextApiRequest, NextApiResponse } from 'next'
 
 import {
-  getUploadErrorResponse,
-  mustResolveUploadProvider,
+  authorizeUpload,
   parseForm,
+  sendUploadError,
   uploadToIpfs,
 } from '../server'
 
@@ -14,9 +14,9 @@ export default async function handler(
   res: NextApiResponse
 ) {
   try {
-    // Check storage before parsing so a deployment without storage does not
-    // buffer the upload first.
-    const provider = mustResolveUploadProvider()
+    // Check storage, rate limits and login before parsing so a refused
+    // request's upload is not buffered first.
+    const { provider } = await authorizeUpload(req)
 
     // Parse form fields and image.
     const {
@@ -87,8 +87,7 @@ export default async function handler(
       imageUrl,
     })
   } catch (err) {
-    const { status, body } = getUploadErrorResponse(err)
-    res.status(status).json(body)
+    sendUploadError(res, err)
   }
 }
 

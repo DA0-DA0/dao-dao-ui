@@ -51,10 +51,12 @@ export const fetchAuthenticated = async (
     audience,
     role,
     headers,
+    signal,
   }: {
     audience?: string[]
     role?: string[]
     headers?: HeadersInit
+    signal?: AbortSignal
   } = {}
 ) => {
   const response = await fetch(
@@ -71,6 +73,7 @@ export const fetchAuthenticated = async (
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
       },
+      signal,
     }
   )
   const body = response.body ? await response.json() : {}
