@@ -13,7 +13,8 @@ import {
   SwitchCard,
   TextAreaInput,
   TextInput,
-  useUploadsEnabled,
+  UploadUnavailableNotice,
+  useUploadAvailability,
 } from '@dao-dao/stateless'
 import { ActionComponent, LoadingData } from '@dao-dao/types'
 import { processError, uploadNft, validateRequired } from '@dao-dao/utils'
@@ -53,7 +54,7 @@ export const CreatePostComponent: ActionComponent<CreatePostOptions> = ({
   const [imageUrl, setImageUrl] = useState<string>()
   const [showPreview, setShowPreview] = useState(false)
   const [uploading, setUploading] = useState(false)
-  const uploadsEnabled = useUploadsEnabled()
+  const uploadAvailability = useUploadAvailability()
 
   const upload = async () => {
     if (!data) {
@@ -166,11 +167,9 @@ export const CreatePostComponent: ActionComponent<CreatePostOptions> = ({
         />
 
         <div className="flex flex-col items-end gap-1">
-          {!uploadsEnabled && (
-            <p className="caption-text">{t('info.uploadsDisabled')}</p>
-          )}
+          <UploadUnavailableNotice availability={uploadAvailability} />
           <Button
-            disabled={!uploadsEnabled}
+            disabled={uploadAvailability.state !== 'available'}
             loading={uploading}
             onClick={upload}
             variant="primary"
