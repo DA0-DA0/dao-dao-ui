@@ -40,10 +40,11 @@ export const useEntity = (address: string): UseEntityReturn => {
       }
 
       // If prefix mismatch, try to find matching chain for prefix and use that
-      // one instead.
-      const matchingChainId = getConfiguredChains().find(
-        ({ chain }) => chain.bech32Prefix === prefix
-      )?.chainId
+      // one instead. Include chains not enabled on this deployment since this
+      // only resolves an address for display.
+      const matchingChainId = getConfiguredChains({
+        includeDisabled: true,
+      }).find(({ chain }) => chain.bech32Prefix === prefix)?.chainId
 
       if (matchingChainId) {
         return matchingChainId

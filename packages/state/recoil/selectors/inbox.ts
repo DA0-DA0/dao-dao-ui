@@ -8,6 +8,7 @@ import {
 import {
   INBOX_API_BASE,
   MAINNET,
+  isChainEnabled,
   maybeGetChainForChainId,
 } from '@dao-dao/utils'
 
@@ -80,7 +81,9 @@ export const inboxItemsSelector = selectorFamily<
               !temporaryClearedInboxLoadedItemWithDatas.includes(item.id) &&
               network_type &&
               // Only get followed DAOs that match the current network type.
-              (network_type === 'mainnet') === MAINNET
+              (network_type === 'mainnet') === MAINNET &&
+              // Only show items for chains enabled on this deployment.
+              isChainEnabled(item.chainId)
               ? item
               : []
           })

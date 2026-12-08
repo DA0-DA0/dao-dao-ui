@@ -20,6 +20,7 @@ import {
   FollowingDaosKvpkClient,
   chainIsIndexed,
   getDaoProposalPath,
+  isChainEnabled,
   isConfiguredChainName,
 } from '@dao-dao/utils'
 
@@ -64,7 +65,12 @@ export const fetchFeedOpenProposals = async (
 
   const followingDaosWithProposals = await Promise.all(
     following
-      .filter((dao) => !isConfiguredChainName(dao.chainId, dao.coreAddress))
+      .filter(
+        (dao) =>
+          !isConfiguredChainName(dao.chainId, dao.coreAddress) &&
+          // Only show DAOs on chains enabled on this deployment.
+          isChainEnabled(dao.chainId)
+      )
       .map(async (dao) => {
         const profileAddress = profileChainAddressMap[dao.chainId]
         return {

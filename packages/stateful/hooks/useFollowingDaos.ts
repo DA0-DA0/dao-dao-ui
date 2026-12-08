@@ -4,7 +4,11 @@ import { useTranslation } from 'react-i18next'
 
 import { useUpdatingRef } from '@dao-dao/stateless'
 import { DaoSource, LoadingDataWithError } from '@dao-dao/types'
-import { processError, serializeDaoSource } from '@dao-dao/utils'
+import {
+  isChainEnabled,
+  processError,
+  serializeDaoSource,
+} from '@dao-dao/utils'
 
 import { useQueryLoadingDataWithError } from './query'
 import { useManageProfile } from './useManageProfile'
@@ -27,24 +31,39 @@ export const useFollowingDaos = (): UseFollowingDaosReturn => {
 
   const { client: followingDaosKvpkClient } = useFollowingDaosKvpkClient()
 
-  const following = useQueryLoadingDataWithError(
+  const allFollowing = useQueryLoadingDataWithError(
     profile.loading
       ? undefined
       : followingDaosKvpkClient.listFollowingDaosQuery({
           uuid: profile.data.uuid,
         })
   )
+  // Only list followed DAOs on chains enabled on this deployment. The follow
+  // list may be shared with other deployments, so it is filtered on read and
+  // never written back.
+  const following = useMemo(
+    (): LoadingDataWithError<DaoSource[]> =>
+      allFollowing.loading || allFollowing.errored
+        ? allFollowing
+        : {
+            ...allFollowing,
+            data: allFollowing.data.filter(({ chainId }) =>
+              isChainEnabled(chainId)
+            ),
+          },
+    [allFollowing]
+  )
 
   const isFollowing = useMemo(() => {
     // Construct set of following DAOs so we can check existence quickly.
     const followingDaosSet = new Set(
-      following.loading || following.errored
+      allFollowing.loading || allFollowing.errored
         ? []
-        : following.data.flat().map(serializeDaoSource)
+        : allFollowing.data.flat().map(serializeDaoSource)
     )
 
     return (dao: DaoSource) => followingDaosSet.has(serializeDaoSource(dao))
-  }, [following])
+  }, [allFollowing])
 
   const [updating, setUpdating] = useState(false)
 

@@ -4,6 +4,7 @@ import {
   MAINNET,
   getDisplayNameForChainId,
   getPublicKeyTypeForChain,
+  isChainEnabled,
   isSupportedChain,
   makeEmptyUnifiedProfile,
   maybeGetChainForChainId,
@@ -145,6 +146,8 @@ export const useProfile = ({
               return chain &&
                 // Only include chains that are on the right network type.
                 (chain.chainRegistry?.network_type === 'mainnet') === MAINNET &&
+                // Only include chains enabled on this deployment.
+                isChainEnabled(chainId) &&
                 // Filter by onlySupported filter.
                 (!onlySupported || supported)
                 ? {

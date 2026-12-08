@@ -11,6 +11,7 @@ import {
   MAINNET,
   getDaoInfoForChainId,
   getSupportedChains,
+  isChainEnabled,
   makeDependencyTrackedQueryClient,
 } from '@dao-dao/utils'
 
@@ -42,9 +43,11 @@ export const getStaticProps: GetStaticProps<StatefulHomeProps> = async ({
         ...getSupportedChains().flatMap(({ chainId, noGov }) =>
           noGov ? [] : chainId
         ),
-        // Add some other common chains.
+        // Add some other common chains enabled on this deployment.
         ...(MAINNET
-          ? ['akashnet-2', 'secret-4', 'regen-1', 'injective-1']
+          ? ['akashnet-2', 'secret-4', 'regen-1', 'injective-1'].filter(
+              isChainEnabled
+            )
           : []),
       ].map((chainId) => getDaoInfoForChainId(chainId, []))
 

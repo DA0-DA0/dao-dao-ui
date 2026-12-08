@@ -16,7 +16,13 @@ import {
 import { NftBasedCreatorId } from './adapters'
 import _ALL_CODE_HASHES from './codeHashes.json'
 import _ALL_CODE_IDS from './codeIds.json'
-import { CHAIN_ENDPOINT_OVERRIDES } from './env'
+import {
+  CHAIN_ENDPOINT_OVERRIDES,
+  INDEXER_DISABLED_CHAIN_IDS,
+  INDEXER_URL,
+  MAINNET,
+  SUPPORTED_CHAIN_ID_ALLOWLIST,
+} from './env'
 import { EnvConfigError } from './envParsers'
 import { TEST_ENV } from './other'
 import _ALL_POLYTONE from './polytone.json'
@@ -594,9 +600,38 @@ const convertConfiguredChainToSupportedChain = (
   }
 }
 
+// Fail the build when the indexer is turned off for a chain that is not
+// supported, since it would silently have no effect.
+const unknownIndexerDisabledChainIds = TEST_ENV
+  ? []
+  : INDEXER_DISABLED_CHAIN_IDS.filter(
+      (chainId) => !BASE_SUPPORTED_CHAINS.some((c) => c.chainId === chainId)
+    )
+if (unknownIndexerDisabledChainIds.length) {
+  throw new EnvConfigError(
+    'NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS',
+    `not supported chain IDs: ${unknownIndexerDisabledChainIds.join(', ')}.`
+  )
+}
+
+/**
+ * Apply the deployment's indexer settings: a chain's indexer is turned off when
+ * the indexer is turned off globally (`NEXT_PUBLIC_INDEXER_URL=none`) or for
+ * that chain (`NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`), so every
+ * `chainIsIndexed` gate falls back to chain queries.
+ */
+const applyIndexerSettings = <
+  T extends { chainId: string; indexer: SupportedChainIndexerMode },
+>(
+  chain: T
+): T =>
+  !INDEXER_URL || INDEXER_DISABLED_CHAIN_IDS.includes(chain.chainId)
+    ? { ...chain, indexer: SupportedChainIndexerMode.None }
+    : chain
+
 // Extract info from JSON config.
 export let SUPPORTED_CHAINS: SupportedChainConfig[] = BASE_SUPPORTED_CHAINS.map(
-  convertConfiguredChainToSupportedChain
+  (chain) => convertConfiguredChainToSupportedChain(applyIndexerSettings(chain))
 )
 
 export const POLYTONE_CONFIG_PER_CHAIN: [ChainId, PolytoneConfig][] =
@@ -948,6 +983,44 @@ export let CONFIGURED_CHAINS: BaseChainConfig[] = [
         .flatMap((chain) => convertChainToBaseChainConfig(chain) || [])
         .sort((a, b) => a.name.localeCompare(b.name))),
 ]
+
+/**
+ * The chain IDs this deployment lists, routes to and offers creation on, from
+ * `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`. Undefined when every chain is enabled.
+ *
+ * Only enumeration honors this (see `isChainEnabled`, `getSupportedChains` and
+ * `getConfiguredChains`). `SUPPORTED_CHAINS`, `CONFIGURED_CHAINS` and lookups by
+ * chain ID still include every chain so cross-chain accounts of a served DAO
+ * keep working when their chain is not enabled.
+ */
+export const ENABLED_CHAIN_IDS: ReadonlySet<string> | undefined =
+  SUPPORTED_CHAIN_ID_ALLOWLIST && new Set(SUPPORTED_CHAIN_ID_ALLOWLIST)
+
+if (SUPPORTED_CHAIN_ID_ALLOWLIST && !TEST_ENV) {
+  const allowlist = SUPPORTED_CHAIN_ID_ALLOWLIST
+  const unknownChainIds = allowlist.filter(
+    (chainId) => !CONFIGURED_CHAINS.some((c) => c.chainId === chainId)
+  )
+  if (unknownChainIds.length) {
+    throw new EnvConfigError(
+      'NEXT_PUBLIC_SUPPORTED_CHAIN_IDS',
+      `unknown chain IDs: ${unknownChainIds.join(', ')}.`
+    )
+  }
+
+  if (
+    !SUPPORTED_CHAINS.some(
+      (c) => c.mainnet === MAINNET && allowlist.includes(c.chainId)
+    )
+  ) {
+    throw new EnvConfigError(
+      'NEXT_PUBLIC_SUPPORTED_CHAIN_IDS',
+      `none of ${allowlist.join(', ')} is a chain DAO DAO supports on ${
+        MAINNET ? 'mainnet' : 'testnet'
+      } (NEXT_PUBLIC_MAINNET=${MAINNET}).`
+    )
+  }
+}
 
 /**
  * Add a chain to the chains list and configured chains.

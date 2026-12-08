@@ -84,6 +84,7 @@ import {
   getSupportedChainConfig,
   getSupportedChains,
   instantiateSmartContract,
+  isChainEnabled,
   isErrorWithSubstring,
   isFeatureSupportedByVersion,
   isSecretNetwork,
@@ -155,7 +156,12 @@ export const CreateDaoForm = (props: CreateDaoFormProps) => {
     props.parentDao ? constSelector(props.parentDao.chainId) : walletChainIdAtom
   )
 
-  const config = getSupportedChainConfig(chainId)
+  // Only offer creation on chains enabled on this deployment. A SubDAO uses its
+  // parent's chain, whose page only renders when enabled.
+  const config =
+    props.parentDao || isChainEnabled(chainId)
+      ? getSupportedChainConfig(chainId)
+      : undefined
   // Switch to a valid chain if not a valid supported chain.
   useEffect(() => {
     if (!config) {

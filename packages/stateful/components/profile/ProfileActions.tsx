@@ -25,6 +25,7 @@ import {
   SITE_URL,
   decodeJsonFromBase64,
   getActionBuilderPrefillPath,
+  isChainEnabled,
   isErrorWithSubstring,
   objectMatchesStructure,
   processError,
@@ -101,8 +102,12 @@ export const ProfileActions = ({
         actions: {},
       })
     ) {
-      // Switch chain if chainId is specified in prefill data.
-      if (typeof prefillData.chainId === 'string') {
+      // Switch chain if chainId is specified in prefill data and the chain is
+      // enabled on this deployment.
+      if (
+        typeof prefillData.chainId === 'string' &&
+        isChainEnabled(prefillData.chainId)
+      ) {
         setWalletChainId(prefillData.chainId)
       }
 

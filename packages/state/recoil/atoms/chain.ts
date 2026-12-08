@@ -1,10 +1,9 @@
 import { atom, atomFamily } from 'recoil'
 
-import { ChainId } from '@dao-dao/types'
 import {
-  MAINNET,
   SupportedSigningCosmWasmClient,
   getConfiguredChains,
+  getDefaultChainId,
   getSupportedChains,
 } from '@dao-dao/utils'
 
@@ -20,14 +19,15 @@ export const signingCosmWasmClientAtom = atomFamily<
 
 export const walletChainIdAtom = atom<string>({
   key: 'walletChainId',
-  default: MAINNET ? ChainId.JunoMainnet : ChainId.JunoTestnet,
+  default: getDefaultChainId(),
   effects: [
     localStorageEffect(JSON.stringify, (jsonValue: string) => {
       const value = JSON.parse(jsonValue)
-      // If no configured chain matches, set to default.
+      // If no configured chain enabled on this deployment matches, set to
+      // default.
       return getConfiguredChains().some(({ chain }) => chain.chainId === value)
         ? value
-        : getSupportedChains()[0].chainId
+        : (getSupportedChains()[0]?.chainId ?? getDefaultChainId())
     }),
   ],
 })

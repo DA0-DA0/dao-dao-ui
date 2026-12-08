@@ -214,6 +214,7 @@
     "openInChainExplorer": "Open in chain explorer",
     "openInDestination": "Open in {{destination}}",
     "openIntegrationGuide": "Open integration guide",
+    "openOnDaoDao": "Open on DAO DAO",
     "openProposal": "Open proposal",
     "openSidebarToVote": "Open sidebar to vote",
     "pause": "Pause",
@@ -430,6 +431,7 @@
     "cannotUseCreateNftCollectionOnStargaze": "You cannot create a new NFT Collection via this action on Stargaze. Use the Stargaze Studio app on the DAO's Apps page instead.",
     "cantDownloadRetroactiveSurveyCsv": "You must have been a member of the DAO when the compensation cycle was created in order to download the results.",
     "chainNotConnected": "Chain not connected.",
+    "chainNotSupportedOnDeployment": "{{chain}} is not supported on this deployment.",
     "checkInternetOrTryAgain": "Check your internet connection, refresh the page, or try again later.",
     "closeDateMustBeAfterOpenDate": "Close date must be after open date.",
     "compensationCycleNeedsProfileName": "You have not set a display name. Set a recognizable name for your profile in the sidebar on the right before submitting a contribution so the DAO members know who you are.",
@@ -1848,6 +1850,7 @@
     "chainModule": {
       "gov": "Governance Module"
     },
+    "chainNotSupported": "Chain not supported",
     "chains": "Chains",
     "choices": "Choices",
     "chooseAnAction": "Choose an action...",

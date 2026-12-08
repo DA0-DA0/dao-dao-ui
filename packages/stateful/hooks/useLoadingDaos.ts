@@ -10,6 +10,7 @@ import {
   StatefulDaoCardProps,
 } from '@dao-dao/types'
 import {
+  isChainEnabled,
   makeCombineQueryResultsIntoLoadingData,
   makeCombineQueryResultsIntoLoadingDataWithError,
 } from '@dao-dao/utils'
@@ -87,7 +88,10 @@ export const useLoadingFeaturedDaoCards = (
         : {
             loading: false,
             data: featuredDaos.data.filter(
-              (featured) => !chainId || featured.chainId === chainId
+              (featured) =>
+                (!chainId || featured.chainId === chainId) &&
+                // Only show featured DAOs on chains enabled on this deployment.
+                isChainEnabled(featured.chainId)
             ),
           }
   )

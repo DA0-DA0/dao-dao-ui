@@ -58,6 +58,40 @@ interface GetDaoStaticPropsMakerProps {
   url?: string
 }
 
+/**
+ * If the given DAO address or chain governance name only matches chains that
+ * are not enabled on this deployment (`NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`), return
+ * the first such chain ID. Returns undefined when an enabled chain matches or
+ * nothing matches at all.
+ */
+const getDisabledChainIdForDaoAddress = (
+  coreAddress: string
+): string | undefined => {
+  if (getConfiguredGovChainByName(coreAddress)) {
+    return
+  }
+  const disabledGovChain = getConfiguredGovChainByName(coreAddress, {
+    includeDisabled: true,
+  })
+  if (disabledGovChain) {
+    return disabledGovChain.chainId
+  }
+
+  let enabledChainIds: string[] = []
+  try {
+    enabledChainIds = getChainIdsForAddress(coreAddress)
+  } catch {}
+  if (enabledChainIds.length) {
+    return
+  }
+
+  try {
+    return getChainIdsForAddress(coreAddress, { includeDisabled: true })[0]
+  } catch {
+    return
+  }
+}
+
 interface GetDaoStaticPropsMakerOptions {
   appMode: DaoPageMode
   coreAddress?: string
@@ -293,6 +327,34 @@ export const makeGetDaoStaticProps: GetDaoStaticPropsMaker =
           // refreshes in background.
           revalidate: 1,
         }
+      }
+    }
+
+    // If the DAO or chain governance is on a chain that is not enabled on this
+    // deployment, render the not-supported page without querying the chain.
+    const unsupportedChainId =
+      !configuredGovChain && coreAddress && typeof coreAddress === 'string'
+        ? getDisabledChainIdForDaoAddress(coreAddress)
+        : undefined
+    if (unsupportedChainId) {
+      // Excluding `info` and setting `unsupportedChainId` will render
+      // ChainNotSupported.
+      return {
+        props: {
+          ...i18nProps,
+          title: serverT('title.chainNotSupported'),
+          description: '',
+          dehydratedQueryClientState: queryClient.dehydrate(),
+          unsupportedChainId,
+          // The SDA's paths differ from the dApp's, so link to the DAO's home
+          // on the DAO DAO app. The dApp links to the same path.
+          ...(appMode === DaoPageMode.Sda && {
+            unsupportedChainFallbackPath: getDaoPath(
+              DaoPageMode.Dapp,
+              coreAddress
+            ),
+          }),
+        },
       }
     }
 
