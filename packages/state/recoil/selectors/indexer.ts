@@ -341,16 +341,19 @@ export const walletProposalStatsSelector = selectorFamily<
 
 export const indexerWebSocketSelector = selector({
   key: 'indexerWebSocket',
+  // Undefined when the websocket is turned off on this deployment.
   get: () =>
-    new Pusher(WEB_SOCKET_PUSHER_APP_KEY, {
-      wsHost: WEB_SOCKET_PUSHER_HOST,
-      wsPort: WEB_SOCKET_PUSHER_PORT,
-      wssPort: WEB_SOCKET_PUSHER_PORT,
-      forceTLS: true,
-      disableStats: true,
-      enabledTransports: ['ws', 'wss'],
-      disabledTransports: ['sockjs', 'xhr_streaming', 'xhr_polling'],
-    }),
+    WEB_SOCKET_PUSHER_HOST
+      ? new Pusher(WEB_SOCKET_PUSHER_APP_KEY, {
+          wsHost: WEB_SOCKET_PUSHER_HOST,
+          wsPort: WEB_SOCKET_PUSHER_PORT,
+          wssPort: WEB_SOCKET_PUSHER_PORT,
+          forceTLS: true,
+          disableStats: true,
+          enabledTransports: ['ws', 'wss'],
+          disabledTransports: ['sockjs', 'xhr_streaming', 'xhr_polling'],
+        })
+      : undefined,
   // Client must be internally mutable.
   dangerouslyAllowMutability: true,
 })

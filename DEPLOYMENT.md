@@ -1,0 +1,570 @@
+# Deploying DAO DAO UI
+
+This guide takes you from nothing to a running DAO DAO UI on your own domain,
+serving the chains you choose, configured only through environment variables.
+It is written so that a person or an AI agent can follow it step by step.
+
+If you are an AI agent: work through the sections in order. Do not guess any
+value marked **ask the human** in [section 2](#2-inputs-to-gather); ask for it.
+Every command is meant to be run from the repository root unless a step says
+otherwise.
+
+Contents:
+
+1. [What you are deploying](#1-what-you-are-deploying)
+2. [Inputs to gather](#2-inputs-to-gather)
+3. [Create the accounts](#3-create-the-accounts)
+4. [Write the environment file](#4-write-the-environment-file)
+5. [Deploy on Vercel](#5-deploy-on-vercel)
+6. [Deploy on a Node.js host](#6-deploy-on-a-nodejs-host)
+7. [Verify the deployment](#7-verify-the-deployment)
+8. [Operate it](#8-operate-it)
+9. [Reference](#9-reference)
+
+## 1. What you are deploying
+
+The repository contains two Next.js apps:
+
+- `apps/dapp`: the full DAO DAO app (what runs at https://daodao.zone). This is
+  what most operators deploy.
+- `apps/sda`: the single DAO app, which shows one DAO (what runs at
+  https://dao.daodao.zone). See [SDA differences](#sda-differences).
+
+Both need a **Node.js server**. A static export is not supported: pages are
+rendered on the server and regenerated in the background, `/api/revalidate`
+refreshes cached pages, and the upload routes (`/api/uploadImage`,
+`/api/uploadFile`, `/api/uploadJson`, `/api/uploadNft`, `/api/uploadStatus`)
+run on the server.
+
+With no configuration beyond the network and domain, a deployment still uses
+infrastructure that DAO DAO runs for daodao.zone: the indexer and websocket,
+the IPFS gateway, the image proxy and analytics. Each of these is a choice in [section 2](#2-inputs-to-gather). DAO DAO does not guarantee that
+its services are available to other deployments, so for each one decide whether
+to keep it, run your own, or turn it off.
+
+Error reporting (Sentry) is only turned on for DAO DAO's own deployments
+(sites on daodao.zone and its subdomains). Every other deployment sends no
+errors to Sentry, and there is nothing to configure.
+
+`NEXT_PUBLIC_*` variables are inlined into the app when it is built. Changing
+one needs a rebuild and redeploy. Variables without that prefix are read by the
+server while it runs.
+
+## 2. Inputs to gather
+
+Collect every value below before you start. The last column is the variable the
+answer becomes (details in the [variable reference](#variable-reference)).
+
+**Ask the human** for every row marked so. Do not guess them: they decide
+which chains and users the deployment serves and which accounts it bills to.
+
+### Required
+
+| Input                                   | What it is                                                                                       | Ask the human? | Default if skipped                                                        | Where to get it                   | Variable                                                         |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
+| Public domain                           | The URL users open, with `https://` and no trailing slash                                        | Yes            | none, required                                                            | Your DNS                          | `NEXT_PUBLIC_SITE_URL`                                           |
+| Network                                 | Mainnet or testnet chains                                                                        | Yes            | none, required                                                            | Your decision                     | `NEXT_PUBLIC_MAINNET` (`true` or `false`)                        |
+| Chains to serve                         | Chain IDs from the [supported chain table](#supported-chains), separated by commas               | Yes            | Every supported chain of the network                                      | Your decision                     | `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`                                |
+| RPC and REST address per served chain   | Nodes the app and users' browsers query                                                          | Yes            | Public nodes built into the app (for example Polkachu for the Cosmos Hub) | A node provider or your own nodes | `NEXT_PUBLIC_CHAIN_ENDPOINTS`                                    |
+| WalletConnect project ID                | Lets mobile wallets connect                                                                      | Yes            | DAO DAO's project, which only works on DAO DAO's domains                  | [3.1](#31-walletconnect-reown)    | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`                           |
+| Upload storage provider and credentials | Where uploaded images and files are pinned to IPFS: `filebase`, `s3`, `pinata`, `kubo` or `none` | Yes            | Uploads turned off                                                        | [3.2](#32-upload-storage)         | `UPLOAD_PROVIDER` and the provider's variables                   |
+| Web3Auth (email and social login)       | Whether to offer Google, Apple, Discord and Twitter login, and the client ID and network         | Yes            | Not offered                                                               | [3.3](#33-web3auth-optional)      | `NEXT_PUBLIC_WEB3AUTH_CLIENT_ID`, `NEXT_PUBLIC_WEB3AUTH_NETWORK` |
+
+About RPC and REST nodes: every chain in the supported chain table except
+Terra, Terra Classic and Regen runs without an indexer, so DAO pages, proposal
+lists and votes are read from the chain by **each user's browser**. Your nodes
+therefore need:
+
+- CORS that allows your site's origin (or `*`) on both RPC and REST.
+- Capacity for many browsers at once. A busy DAO page makes dozens of RPC
+  queries. Public nodes rate-limit, which shows up as slow or failing pages.
+- HTTPS.
+
+If the endpoint you give fails, the app falls back to free public endpoints and
+then the chain registry, as it does today.
+
+### Optional
+
+| Input                          | What it is                                                                                                                                                                   | Ask the human?              | Default if skipped                                                                | Where to get it                             | Variable                                                                                        |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Indexer                        | DAO DAO's indexer speeds up the chains that use it (Terra, Terra Classic, Regen) and powers home page stats. Keep it, point at your own, or turn it off                      | Recommended                 | DAO DAO's indexer                                                                 | Your decision                               | `NEXT_PUBLIC_INDEXER_URL`, `NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`                             |
+| Websocket                      | Live updates of proposals and votes, from the indexer's websocket server                                                                                                     | No                          | DAO DAO's websocket while the indexer is on                                       | Your decision                               | `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST`, `_APP_KEY`, `_PORT`                                       |
+| IPFS gateway                   | Loads `ipfs://` images and metadata                                                                                                                                          | Recommended                 | `https://ipfs.daodao.zone/ipfs/PATH`                                              | [3.2](#32-upload-storage)                   | `NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE`                                                             |
+| Per-file upload limit          | Largest upload in megabytes                                                                                                                                                  | No                          | `3`                                                                               | Your decision (stay under 4 on Vercel)      | `NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB`                                                           |
+| Image proxy                    | Proxies non-IPFS images                                                                                                                                                      | No                          | `https://img-proxy.daodao.zone/?url=URL`                                          | Your decision; `none` loads images directly | `NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE`                                                              |
+| Fallback link for other chains | Where the "chain not supported" page sends users                                                                                                                             | No                          | `https://daodao.zone` (mainnet) or `https://testnet.daodao.zone`                  | Your decision; `none` hides the link        | `NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL`                                                    |
+| Analytics                      | Plausible domain, or `none`                                                                                                                                                  | Yes                         | Reports into DAO DAO's analytics as `daodao.zone`                                 | https://plausible.io                        | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`, `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC`, `NEXT_PUBLIC_PLAUSIBLE_API` |
+| Iframe parents                 | Sites allowed to embed this app with wallet access                                                                                                                           | No                          | daodao.zone, dao.daodao.zone, app.osmosis.zone, localhost:3000 (plus your domain) | Your decision                               | `NEXT_PUBLIC_ALLOWED_IFRAME_PARENT_ORIGINS`                                                     |
+| Source repository              | The public repository linked from the footer together with the deployed commit. If you changed the code, this must be your own public source (the code is AGPL-3.0 licensed) | Yes, if the code is changed | `https://github.com/DA0-DA0/dao-dao-ui`                                           | Your fork's public URL                      | `NEXT_PUBLIC_SOURCE_REPOSITORY_URL`                                                             |
+
+### Optional services
+
+For each service choose **keep** (use the instance DAO DAO runs; availability to
+other deployments is not guaranteed), **self-host** (run the open-source service
+and set its URL), or **off** (leave the variable empty or set `none`; the
+feature is hidden and no request is sent). Creating a DAO, viewing a DAO,
+proposing, voting and executing work with every service off.
+
+| Service                  | What turns off                                                                                                                                                                                     | DAO DAO instance                                                       | Source                                                        | Variables                                               |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------------------------------- |
+| Profiles (PFPK)          | Profile names and pictures, profile editing, linked wallets. Also turns off key-value storage, notifications, the Discord notifier and retroactive compensation, which sign in with profile tokens | `https://pfpk.daodao.zone`                                             | https://github.com/DA0-DA0/pfpk                               | `NEXT_PUBLIC_PFPK_API_BASE`                             |
+| Key-value storage (KVPK) | Following DAOs, saved transactions, hidden balances                                                                                                                                                | `https://kvpk.daodao.zone`                                             | https://github.com/DA0-DA0/kvpk                               | `NEXT_PUBLIC_KVPK_API_BASE`                             |
+| Notifications inbox      | Notifications page and bell                                                                                                                                                                        | `https://inbox.daodao.zone`                                            | https://github.com/DA0-DA0/inbox-cf-worker                    | `NEXT_PUBLIC_INBOX_API_BASE`                            |
+| Web push                 | Browser push notifications (needs the inbox)                                                                                                                                                       | The inbox's public key, in `apps/dapp/.env.mainnet`                    | same as inbox                                                 | `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`                       |
+| Discord notifier         | Discord alerts for new proposals                                                                                                                                                                   | `https://discord-notifier.daodao.zone`                                 | https://github.com/DA0-DA0/discord-notifier-cf-worker         | `NEXT_PUBLIC_DISCORD_NOTIFIER_API_BASE`                 |
+| Search                   | DAO and proposal search (Meilisearch); only used on indexed chains                                                                                                                                 | `https://search.indexer.zone` with the key in `apps/dapp/.env.mainnet` | Meilisearch                                                   | `NEXT_PUBLIC_SEARCH_HOST`, `NEXT_PUBLIC_SEARCH_API_KEY` |
+| Retroactive compensation | The retroactive compensation DAO module                                                                                                                                                            | `https://retroactive-compensation.daodao.zone`                         | https://github.com/DA0-DA0/retroactive-compensation-cf-worker | `NEXT_PUBLIC_RETROACTIVE_COMPENSATION_API_BASE`         |
+| Kado                     | Buying USDC with fiat                                                                                                                                                                              | needs your own Kado API key                                            | https://docs.kado.money                                       | `NEXT_PUBLIC_KADO_API_KEY`                              |
+| Average color            | Accent color taken from DAO images                                                                                                                                                                 | `https://fac.withoutdoing.com/URL`                                     | third party                                                   | `NEXT_PUBLIC_FAST_AVERAGE_COLOR_API_TEMPLATE`           |
+| Image proxy              | Listed above                                                                                                                                                                                       |                                                                        |                                                               | `NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE`                      |
+
+## 3. Create the accounts
+
+### 3.1 WalletConnect (Reown)
+
+Required for every deployment. WalletConnect lets mobile wallets (Keplr, Leap
+and others) connect by QR code, and its projects only accept the domains you
+allow.
+
+1. Sign in at https://dashboard.reown.com and create a project (any product
+   type that gives a project ID).
+2. In the project's settings, add your domain from `NEXT_PUBLIC_SITE_URL` to the
+   allowed domains. Add `localhost` too if you will test locally.
+3. Copy the project ID into `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`.
+
+Docs: https://docs.reown.com
+
+### 3.2 Upload storage
+
+Uploads store DAO images, proposal attachments, NFT metadata and shared
+proposal drafts on IPFS. Pick one provider, or `none` to turn uploads off (the
+app then says uploads are not available; everything else works).
+
+Only Filebase has been used in production. The other providers follow their
+documented APIs and are covered by unit tests, but have not been tested against
+the real services.
+
+**Filebase (`filebase`)**, what daodao.zone uses:
+
+1. Create an account at https://filebase.com.
+2. Create a bucket with the IPFS storage network.
+3. Create an access key pair under Access Keys.
+4. Set `FILEBASE_ACCESS_KEY_ID`, `FILEBASE_SECRET_ACCESS_KEY` and
+   `FILEBASE_BUCKET`. `UPLOAD_PROVIDER` can stay unset; all three values select
+   Filebase.
+
+Docs: https://docs.filebase.com
+
+**Other S3-compatible IPFS services (`s3`)**, for example 4EVERLAND:
+
+1. Create a bucket that pins to IPFS and an access key pair.
+2. Find which object metadata key holds the CID. 4EVERLAND documents
+   `ipfs-hash` (https://docs.4everland.org/storage/bucket/bucket-api-s3-compatible).
+3. Set `UPLOAD_PROVIDER=s3`, `UPLOAD_S3_ENDPOINT`, `UPLOAD_S3_BUCKET`,
+   `UPLOAD_S3_ACCESS_KEY_ID`, `UPLOAD_S3_SECRET_ACCESS_KEY`, and
+   `UPLOAD_S3_CID_METADATA_KEY` if it is not `cid`. `UPLOAD_S3_REGION` defaults
+   to `us-east-1`.
+
+The app reads the CID from the `x-amz-meta-<key>` response header of the
+upload and, if it is missing, from the object's metadata.
+
+**Pinata (`pinata`)**:
+
+1. Create an account at https://pinata.cloud.
+2. Create an API key that can upload files and copy its JWT.
+3. Set `UPLOAD_PROVIDER=pinata` and `UPLOAD_PINATA_JWT`.
+
+Files are uploaded to Pinata's public IPFS network. Docs:
+https://docs.pinata.cloud/api-reference/endpoint/upload-a-file
+
+**Your own IPFS node (`kubo`)**:
+
+1. Run a Kubo node (https://docs.ipfs.tech/install/command-line/) on the same
+   machine or private network as the app server.
+2. Keep the RPC API (port 5001) private. Anyone who can reach it controls the
+   node. Never expose it to the internet.
+3. Set `UPLOAD_PROVIDER=kubo` and `UPLOAD_KUBO_API_URL`, for example
+   `http://127.0.0.1:5001`. If you put an authenticating proxy in front of it,
+   set `UPLOAD_KUBO_AUTHORIZATION` to the full `Authorization` header value.
+
+Docs: https://docs.ipfs.tech/reference/kubo/rpc/
+
+**IPFS gateway.** Content is shown through the gateway in
+`NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE`. The gateway must serve content pinned by
+anyone, not only your own uploads, because existing DAOs' images point at
+content DAO DAO and others pinned. Dedicated gateways from storage providers
+often only serve your own content by default; check before using one. Options:
+keep DAO DAO's gateway (the default), use a public gateway, or run the gateway
+of your own Kubo node behind HTTPS. The value is either a template containing
+`PATH` (`https://gateway.example.org/ipfs/PATH`) or a gateway URL
+(`https://gateway.example.org`), which becomes `https://gateway.example.org/ipfs/PATH`.
+
+### 3.3 Web3Auth (optional)
+
+Web3Auth offers Google, Apple, Discord and Twitter login. Leave
+`NEXT_PUBLIC_WEB3AUTH_CLIENT_ID` empty to hide these options.
+
+1. Sign in at https://dashboard.web3auth.io and create a project. New projects
+   use a Sapphire network (`sapphire_mainnet` for production).
+2. Add your domain to the project's allowed origins.
+3. Set `NEXT_PUBLIC_WEB3AUTH_CLIENT_ID` to the client ID and
+   `NEXT_PUBLIC_WEB3AUTH_NETWORK` to the project's network.
+
+Accepted network values: `sapphire_mainnet`, `sapphire_devnet`, `mainnet`,
+`testnet`, `cyan`, `aqua`, `celeste`. Unset means `cyan` on mainnet and
+`testnet` on testnet (DAO DAO's legacy projects). The bundled Web3Auth SDK
+accepts the Sapphire values; login with a new Sapphire project has not been
+tested end to end.
+
+Docs: https://web3auth.io/docs
+
+## 4. Write the environment file
+
+1. Copy the template for the app you deploy:
+
+   ```bash
+   cp apps/dapp/.env.example apps/dapp/.env.local
+   ```
+
+2. Fill in every value from [section 2](#2-inputs-to-gather). The template is
+   grouped and commented, and commented-out lines show the defaults.
+
+3. `NEXT_PUBLIC_CHAIN_ENDPOINTS` is one line of JSON. Wrap it in single quotes
+   in the file:
+
+   ```bash
+   NEXT_PUBLIC_CHAIN_ENDPOINTS='{"cosmoshub-4":{"rpc":"https://rpc.example.org","rest":"https://rest.example.org"}}'
+   ```
+
+4. Remember: `NEXT_PUBLIC_*` values are fixed at build time. Never put a secret
+   in a `NEXT_PUBLIC_*` variable; storage credentials use the server-side
+   `FILEBASE_*` and `UPLOAD_*` names.
+
+Example for a Cosmos Hub-only mainnet deployment with its own RPC, Pinata
+uploads and every DAO DAO service turned off:
+
+```bash
+NEXT_PUBLIC_MAINNET=true
+NEXT_PUBLIC_SITE_URL=https://hub-dao.example.org
+NEXT_PUBLIC_LEGACY_URL_PREFIX=https://legacy.daodao.zone
+NEXT_PUBLIC_SUPPORTED_CHAIN_IDS=cosmoshub-4
+NEXT_PUBLIC_CHAIN_ENDPOINTS='{"cosmoshub-4":{"rpc":"https://rpc.example.org","rest":"https://rest.example.org"}}'
+NEXT_PUBLIC_INDEXER_URL=none
+NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE=none
+NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE=https://ipfs.io/ipfs/PATH
+UPLOAD_PROVIDER=pinata
+UPLOAD_PINATA_JWT=<secret>
+NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=<project id>
+NEXT_PUBLIC_STARGAZE_GQL_INDEXER_URI=https://graphql.mainnet.stargaze-apis.com/graphql
+NEXT_PUBLIC_STARGAZE_URL_BASE=https://stargaze.zone
+NEXT_PUBLIC_STARGAZE_NAMES_CONTRACT=stars1fx74nkqkw2748av8j7ew7r3xt9cgjqduwn8m0ur5lhe49uhlsasszc5fhr
+NEXT_PUBLIC_PLAUSIBLE_DOMAIN=none
+```
+
+A mistake in a new setting (bad JSON, an unknown chain ID, a URL without
+`http(s)://`, an allowlist with no chain of the chosen network) stops the build
+with a message that starts with `Invalid <VARIABLE>`.
+
+## 5. Deploy on Vercel
+
+1. Fork or import https://github.com/DA0-DA0/dao-dao-ui into your Vercel
+   account and create a project from it.
+2. In the project settings:
+   - **Root Directory**: `apps/dapp` (or `apps/sda`). Keep "Include files
+     outside the root directory" on; the app uses the workspace packages.
+   - **Framework**: Next.js.
+   - **Node.js version**: 22.x.
+   - **Install Command**: `pnpm install`
+   - **Build Command**: `pnpm run build` (this runs `prebuild`, which writes
+     `/version.json`, the service worker and the translations).
+   - **Output Directory**: leave the default.
+3. Under Environment Variables, add every line of your `.env.local` for the
+   Production environment (and Preview if you use previews). Mark the storage
+   credentials as sensitive.
+4. Deploy, then add your domain under Domains and point DNS at Vercel.
+
+Notes:
+
+- On Vercel preview deployments, the app uses the preview URL instead of
+  `NEXT_PUBLIC_SITE_URL`, so allow `*.vercel.app` in WalletConnect if you want
+  wallets on previews.
+- Vercel rejects request bodies over 4.5 MB, so keep
+  `NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB` at 4 or below.
+- Vercel provides `VERCEL_GIT_COMMIT_SHA` during the build, so `/version.json`
+  shows the deployed commit with no extra setting.
+- CI builds the app with `NODE_OPTIONS=--max-old-space-size=8192` on a 16 GB
+  machine. If a Vercel build runs out of memory, add `NODE_OPTIONS` with a
+  limit that fits the build machine, or use a larger build machine.
+
+## 6. Deploy on a Node.js host
+
+Requirements: Linux or macOS, Node.js 22, git, about 16 GB of memory for the
+build (the running server needs far less), and a reverse proxy for HTTPS.
+
+1. Get the code:
+
+   ```bash
+   git clone https://github.com/DA0-DA0/dao-dao-ui.git
+   cd dao-dao-ui
+   git checkout development
+   ```
+
+2. Enable pnpm (the repository pins pnpm 10.18.3 in `package.json`):
+
+   ```bash
+   corepack enable
+   pnpm --version
+   ```
+
+3. Install dependencies:
+
+   ```bash
+   pnpm install --frozen-lockfile
+   ```
+
+4. Write `apps/dapp/.env.local` as in [section 4](#4-write-the-environment-file).
+   Next.js reads it from the app folder, not the repository root.
+
+5. Build:
+
+   ```bash
+   NODE_OPTIONS=--max-old-space-size=8192 pnpm dapp build
+   ```
+
+   For the SDA use `pnpm sda build`. Always build through `pnpm dapp build`
+   (or `pnpm run build` inside the app folder) so `prebuild` runs.
+
+6. Start the server (port 3000 by default; set `PORT` to change it):
+
+   ```bash
+   PORT=3000 pnpm dapp start
+   ```
+
+7. Keep it running with a process manager, for example a systemd unit:
+
+   ```ini
+   [Unit]
+   Description=DAO DAO UI
+   After=network.target
+
+   [Service]
+   WorkingDirectory=/opt/dao-dao-ui
+   Environment=PORT=3000
+   ExecStart=/usr/bin/env pnpm dapp start
+   Restart=always
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+8. Put a reverse proxy with HTTPS in front of it, with a request body limit
+   above the upload limit. For nginx:
+
+   ```nginx
+   server {
+     listen 443 ssl;
+     server_name dao.example.org;
+     # ssl_certificate and ssl_certificate_key from your certificate provider.
+     client_max_body_size 10m;
+
+     location / {
+       proxy_pass http://127.0.0.1:3000;
+       proxy_set_header Host $host;
+       proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+       proxy_set_header X-Forwarded-Proto $scheme;
+     }
+   }
+   ```
+
+To change a `NEXT_PUBLIC_*` value, edit `.env.local`, rebuild and restart. To
+change a server-side value (`UPLOAD_*`, `FILEBASE_*`), edit it and
+restart.
+
+**Docker.** The repository has `apps/dapp/Dockerfile` and
+`apps/sda/Dockerfile`, but they were not changed or rebuilt as part of the
+self-hosting work and are not a supported path yet: they copy an env file to
+the repository root, where Next.js does not read it. If you build your own
+image, follow the steps above inside it, put the env file at
+`apps/dapp/.env.local`, and pass the commit as a build argument because `.git`
+is excluded from the build context:
+
+```dockerfile
+ARG GIT_COMMIT_SHA
+ENV GIT_COMMIT_SHA=$GIT_COMMIT_SHA
+```
+
+```bash
+docker build --build-arg GIT_COMMIT_SHA=$(git rev-parse HEAD) -f apps/dapp/Dockerfile .
+```
+
+## 7. Verify the deployment
+
+Check each line after every deploy. Use testnet where a step spends funds.
+
+| Check                      | How                                                                                                                                                                                                       | Expected                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Build metadata             | Open `https://<domain>/version.json`                                                                                                                                                                      | `commit` is the commit you deployed, `repository` is your source repository and `buildTime` is the build time |
+| Source link                | Click "Source code (<short commit>)" in the navigation footer                                                                                                                                             | Opens your repository at the deployed commit                                                                  |
+| Home page                  | Open `https://<domain>/`                                                                                                                                                                                  | Loads, and the chain picker lists only your chains                                                            |
+| Chain home                 | Open `https://<domain>/<chain name>` for each served chain (for example `/cosmos`, from the [supported chain table](#supported-chains))                                                                   | Loads the chain's governance and DAOs                                                                         |
+| A DAO on each served chain | Open `https://<domain>/dao/<DAO address>`                                                                                                                                                                 | DAO page loads with its treasury and proposals                                                                |
+| Filtered-out chain         | Only with an allowlist: open a DAO on a chain you did not list, for example this Juno DAO when Juno is not served: `https://<domain>/dao/juno10h0hc64jv006rr8qy0zhlu4jsxct8qwa0vtaleayh0ujz0zynf2s2r7v8q` | "Chain not supported" page, with a link to the fallback URL unless it is `none`                               |
+| Desktop wallet             | Connect Keplr or Leap from the browser extension                                                                                                                                                          | Connects and shows your address                                                                               |
+| Mobile wallet              | Choose a mobile wallet and scan the WalletConnect QR code                                                                                                                                                 | Connects. A failure here usually means the domain is not allowed in your WalletConnect project                |
+| Upload status              | Open `https://<domain>/api/uploadStatus`                                                                                                                                                                  | `{"enabled":true}`, or `false` if you chose `none`                                                            |
+| Upload                     | Create a DAO draft and upload an image                                                                                                                                                                    | Upload succeeds and the image loads through your gateway                                                      |
+| Propose, vote, execute     | On a test DAO, create a proposal, vote, and execute it after it passes                                                                                                                                    | Each transaction succeeds and the page updates                                                                |
+| Optional services          | Check each service you kept or self-hosted (profile name, following a DAO, notifications)                                                                                                                 | Works; services you turned off do not appear                                                                  |
+
+## 8. Operate it
+
+- **Stay current.** DAO DAO develops on the `development` branch. Pull it,
+  rebuild and redeploy regularly; on Vercel, connect the branch and every push
+  redeploys. Read the commits for new environment variables: the template
+  (`apps/dapp/.env.example`) and this guide change together with the code.
+- **Publish your source.** The footer of every page links to the exact
+  commit the site was built from. The code is licensed under AGPL-3.0: if you
+  deploy changed code, push it to a public repository and set
+  `NEXT_PUBLIC_SOURCE_REPOSITORY_URL` to it, so the link points at the code you
+  actually run.
+- **Security fixes.** Watch the repository's releases and security advisories,
+  and redeploy promptly when a fix lands.
+- **Upload abuse.** The upload routes have no authentication or rate limiting:
+  anyone who can reach your site can store files in your storage account. Rate
+  limit `/api/upload*` at your proxy or CDN, set a quota or spending limit with
+  your storage provider, and watch usage. Set `UPLOAD_PROVIDER=none` to stop
+  uploads immediately.
+- **Node capacity.** Watch your RPC and REST nodes' error rates. Rate limiting
+  shows up as slow or empty DAO pages.
+- **Help.** Ask in the DAO DAO Discord (https://discord.daodao.zone) or open an
+  issue at https://github.com/DA0-DA0/dao-dao-ui/issues.
+
+## 9. Reference
+
+### Variable reference
+
+Side: **build** values are inlined into the app at build time and need a
+rebuild; **server** values are read by the server at run time.
+
+| Variable                                                                                           | Required                | Default when unset                                             | When unset or `none`                                                                                                                                     | Side   |
+| -------------------------------------------------------------------------------------------------- | ----------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `NEXT_PUBLIC_MAINNET`                                                                              | Yes                     | testnet                                                        | `true` selects mainnet chains; anything else is testnet                                                                                                  | build  |
+| `NEXT_PUBLIC_SITE_URL`                                                                             | Yes                     | none                                                           | Links, metadata and wallet metadata use a wrong URL                                                                                                      | build  |
+| `NEXT_PUBLIC_LEGACY_URL_PREFIX`                                                                    | Yes                     | none                                                           | Redirects to legacy pages break                                                                                                                          | build  |
+| `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`                                                                  | No                      | every supported chain                                          | Serves every chain of the network                                                                                                                        | build  |
+| `NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL`                                                       | No                      | `https://daodao.zone` or `https://testnet.daodao.zone`         | `none` hides the link on the not-supported page                                                                                                          | build  |
+| `NEXT_PUBLIC_CHAIN_ENDPOINTS`                                                                      | Recommended             | built-in endpoints                                             | Uses the built-in public endpoints                                                                                                                       | build  |
+| `NEXT_PUBLIC_INDEXER_URL`                                                                          | No                      | `https://indexer.daodao.zone`                                  | `none` turns the indexer and websocket off for every chain                                                                                               | build  |
+| `NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`                                                           | No                      | empty                                                          | Listed chains are read from the chain directly                                                                                                           | build  |
+| `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST`                                                               | No                      | `ws.indexer.zone`                                              | `none` turns live updates off                                                                                                                            | build  |
+| `NEXT_PUBLIC_WEB_SOCKET_PUSHER_APP_KEY`                                                            | No                      | `daodao`                                                       |                                                                                                                                                          | build  |
+| `NEXT_PUBLIC_WEB_SOCKET_PUSHER_PORT`                                                               | No                      | `443`                                                          |                                                                                                                                                          | build  |
+| `NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE`                                                                | Recommended             | `https://ipfs.daodao.zone/ipfs/PATH`                           | Cannot be turned off                                                                                                                                     | build  |
+| `NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE`                                                                 | No                      | `https://img-proxy.daodao.zone/?url=URL`                       | `none` loads images directly                                                                                                                             | build  |
+| `NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB`                                                              | No                      | `3`                                                            | Used by the upload routes and the browser's image compression                                                                                            | build  |
+| `UPLOAD_PROVIDER`                                                                                  | Yes for uploads         | `filebase` if the three `FILEBASE_*` values are set            | Uploads off with a clear message                                                                                                                         | server |
+| `FILEBASE_ACCESS_KEY_ID`, `FILEBASE_SECRET_ACCESS_KEY`, `FILEBASE_BUCKET`                          | For `filebase`          | none                                                           |                                                                                                                                                          | server |
+| `UPLOAD_S3_ENDPOINT`, `UPLOAD_S3_BUCKET`, `UPLOAD_S3_ACCESS_KEY_ID`, `UPLOAD_S3_SECRET_ACCESS_KEY` | For `s3`                | none                                                           |                                                                                                                                                          | server |
+| `UPLOAD_S3_REGION`                                                                                 | No                      | `us-east-1`                                                    |                                                                                                                                                          | server |
+| `UPLOAD_S3_CID_METADATA_KEY`                                                                       | No                      | `cid`                                                          |                                                                                                                                                          | server |
+| `UPLOAD_PINATA_JWT`                                                                                | For `pinata`            | none                                                           |                                                                                                                                                          | server |
+| `UPLOAD_KUBO_API_URL`                                                                              | For `kubo`              | none                                                           |                                                                                                                                                          | server |
+| `UPLOAD_KUBO_AUTHORIZATION`                                                                        | No                      | none                                                           | No `Authorization` header is sent                                                                                                                        | server |
+| `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`                                                             | Yes, except daodao.zone | DAO DAO's project                                              | Mobile wallets fail to connect on other domains                                                                                                          | build  |
+| `NEXT_PUBLIC_WEB3AUTH_CLIENT_ID`                                                                   | No                      | none                                                           | Email and social logins hidden                                                                                                                           | build  |
+| `NEXT_PUBLIC_WEB3AUTH_NETWORK`                                                                     | With a client ID        | `cyan` on mainnet, `testnet` otherwise                         |                                                                                                                                                          | build  |
+| `NEXT_PUBLIC_ALLOWED_IFRAME_PARENT_ORIGINS`                                                        | No                      | daodao.zone, dao.daodao.zone, app.osmosis.zone, localhost:3000 | Replaces the list; `NEXT_PUBLIC_SITE_URL` is always allowed                                                                                              | build  |
+| `NEXT_PUBLIC_SOURCE_REPOSITORY_URL`                                                                | Yes, for modified code  | `https://github.com/DA0-DA0/dao-dao-ui`                        | The footer links to `<repository>/tree/<commit>`, or to the repository when the commit is unknown. Also written to `/version.json`. Cannot be turned off | build  |
+| `NEXT_PUBLIC_STARGAZE_GQL_INDEXER_URI`                                                             | Yes                     | none                                                           | Stargaze NFTs do not load                                                                                                                                | build  |
+| `NEXT_PUBLIC_STARGAZE_URL_BASE`                                                                    | Yes                     | none                                                           | Stargaze links break                                                                                                                                     | build  |
+| `NEXT_PUBLIC_STARGAZE_NAMES_CONTRACT`                                                              | Yes                     | none                                                           | Stargaze names do not resolve                                                                                                                            | build  |
+| `NEXT_PUBLIC_PFPK_API_BASE`                                                                        | No                      | none                                                           | Profiles off, and with them the services below that need profile tokens                                                                                  | build  |
+| `NEXT_PUBLIC_KVPK_API_BASE`                                                                        | No                      | none                                                           | Following, saved transactions and hidden balances off                                                                                                    | build  |
+| `NEXT_PUBLIC_INBOX_API_BASE`                                                                       | No                      | none                                                           | Notifications off                                                                                                                                        | build  |
+| `NEXT_PUBLIC_WEB_PUSH_PUBLIC_KEY`                                                                  | No                      | none                                                           | Push notifications off                                                                                                                                   | build  |
+| `NEXT_PUBLIC_DISCORD_NOTIFIER_API_BASE`                                                            | No                      | none                                                           | Discord notifier off                                                                                                                                     | build  |
+| `NEXT_PUBLIC_SEARCH_HOST`, `NEXT_PUBLIC_SEARCH_API_KEY`                                            | No                      | none                                                           | Search off                                                                                                                                               | build  |
+| `NEXT_PUBLIC_RETROACTIVE_COMPENSATION_API_BASE`                                                    | No                      | none                                                           | Retroactive compensation module hidden                                                                                                                   | build  |
+| `NEXT_PUBLIC_KADO_API_KEY`                                                                         | No                      | none                                                           | Fiat on-ramp hidden                                                                                                                                      | build  |
+| `NEXT_PUBLIC_FAST_AVERAGE_COLOR_API_TEMPLATE`                                                      | No                      | none                                                           | No accent colors from DAO images                                                                                                                         | build  |
+| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`                                                                     | Recommended             | `daodao.zone` (dapp), `dao.daodao.zone` (SDA)                  | `none` turns analytics off. Unset reports into DAO DAO's analytics                                                                                       | build  |
+| `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC`                                                                 | No                      | `https://vis.daodao.zone/dao/dao.js`                           |                                                                                                                                                          | build  |
+| `NEXT_PUBLIC_PLAUSIBLE_API`                                                                        | No                      | `https://vis.daodao.zone/dao/event`                            |                                                                                                                                                          | build  |
+| `NEXT_PUBLIC_SDA_DEFAULT_DAO_ADDRESS`                                                              | SDA only                | none                                                           | The SDA's root URL does not redirect to a DAO                                                                                                            | build  |
+| `NEXT_PUBLIC_DAPP_URL`                                                                             | No, SDA only            | `https://daodao.zone` or `https://testnet.daodao.zone`         |                                                                                                                                                          | build  |
+
+Build environment variables, set in the shell or the hosting platform. The
+commit variables may also go in `.env.local`, which the version script reads
+the same way Next.js does:
+
+| Variable                                                                                            | Effect                                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VERCEL_GIT_COMMIT_SHA`, `GIT_COMMIT_SHA`, `GITHUB_SHA`, `CF_PAGES_COMMIT_SHA`, `RENDER_GIT_COMMIT` | The first one set becomes `commit` in `/version.json` and in the footer's source link. Without any of them, `git rev-parse HEAD` is used, and without git the commit is `null` and the footer links to the repository |
+| `NODE_OPTIONS`                                                                                      | For example `--max-old-space-size=8192` for the build                                                                                                                                                                 |
+| `SENTRY_AUTH_TOKEN`                                                                                 | With `CI=true`, uploads source maps to the Sentry project in `apps/*/sentry.properties` (DAO DAO's). Leave unset                                                                                                      |
+
+### Supported chains
+
+Chain IDs for `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`, as of this guide. The source of
+truth is `BASE_SUPPORTED_CHAINS` in `packages/utils/constants/chains.ts`. The
+chain name is the home page path (`/<name>`). Indexer `none` means users'
+browsers query the chain directly.
+
+| Chain                       | Chain ID               | Name             | Network | Indexer |
+| --------------------------- | ---------------------- | ---------------- | ------- | ------- |
+| Cosmos Hub                  | `cosmoshub-4`          | `cosmos`         | mainnet | none    |
+| Juno                        | `juno-1`               | `juno`           | mainnet | none    |
+| Osmosis                     | `osmosis-1`            | `osmosis`        | mainnet | none    |
+| Neutron                     | `neutron-1`            | `neutron`        | mainnet | none    |
+| Migaloo                     | `migaloo-1`            | `migaloo`        | mainnet | none    |
+| Terra                       | `phoenix-1`            | `terra`          | mainnet | tx      |
+| Terra Classic               | `columbus-5`           | `terraclassic`   | mainnet | tx      |
+| Oraichain                   | `Oraichain`            | `oraichain`      | mainnet | none    |
+| THORChain                   | `thorchain-1`          | `thorchain`      | mainnet | none    |
+| Kopi                        | `luwak-1`              | `kopi`           | mainnet | none    |
+| Regen                       | `regen-1`              | `regen`          | mainnet | tx      |
+| Juno Testnet                | `uni-7`                | `juno`           | testnet | none    |
+| Osmosis Testnet             | `osmo-test-5`          | `osmosis`        | testnet | none    |
+| Neutron Testnet             | `pion-1`               | `neutron`        | testnet | none    |
+| Migaloo Testnet             | `narwhal-2`            | `migaloo`        | testnet | none    |
+| Secret Network Testnet      | `pulsar-3`             | `secret`         | testnet | none    |
+| Babylon Testnet             | `bbn-test-5`           | `babylon`        | testnet | none    |
+| THORChain Stagenet          | `thorchain-stagenet-2` | `thorchain`      | testnet | none    |
+| Cosmos ICS Provider Testnet | `provider`             | `cosmosprovider` | testnet | none    |
+| DAODISEO Testnet            | `ithaca-1`             | `daodiseo`       | testnet | none    |
+| Regen Testnet               | `regen-upgrade`        | `regen`          | testnet | tx      |
+
+The allowlist may also include chains that only appear in chain governance
+(any chain from the chain registry with an RPC), but it must include at least
+one chain from this table for the chosen network.
+
+Pages for DAOs on chains outside the allowlist show "Chain not supported".
+DAOs you serve keep working with their cross-chain accounts on other chains.
+
+### External services the app calls
+
+| Service                                                                                      | Run by           | Used for                                 | Configurable                            |
+| -------------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------- | --------------------------------------- |
+| Indexer and websocket (`indexer.daodao.zone`, `ws.indexer.zone`)                             | DAO DAO          | Indexed chains, home stats, live updates | Yes                                     |
+| IPFS gateway (`ipfs.daodao.zone`)                                                            | DAO DAO          | IPFS content                             | Yes                                     |
+| Image proxy (`img-proxy.daodao.zone`)                                                        | DAO DAO          | Non-IPFS images                          | Yes                                     |
+| Profiles, key-value storage, inbox, Discord notifier, retroactive compensation               | DAO DAO          | Optional features                        | Yes                                     |
+| Search (`search.indexer.zone`)                                                               | DAO DAO          | Search                                   | Yes                                     |
+| Analytics (`vis.daodao.zone`)                                                                | DAO DAO          | Analytics                                | Yes                                     |
+| RPC and REST nodes (Polkachu, publicnode and others), `cosmos.directory`, the chain registry | Public providers | Chain data                               | Preferred endpoints, yes; fallbacks, no |
+| Skip API (`api.skip.build`)                                                                  | Skip             | Token prices and routes                  | No                                      |
+| Osmosis, Astroport and White Whale price APIs                                                | Those projects   | Token prices                             | No                                      |
+| Stargaze GraphQL API                                                                         | Stargaze         | NFTs and names                           | Yes                                     |
+| WalletConnect relay (`relay.walletconnect.org`)                                              | Reown            | Mobile wallets                           | Project ID only                         |
+| Web3Auth                                                                                     | Web3Auth         | Social login                             | Yes                                     |
+| Average color (`fac.withoutdoing.com`)                                                       | third party      | DAO accent colors                        | Yes                                     |
+
+### SDA differences
+
+The single DAO app (`apps/sda`) is deployed the same way with these changes:
+
+- Use `apps/sda/.env.example`, `apps/sda/.env.local`, `pnpm sda build` and
+  `pnpm sda start`, and root directory `apps/sda` on Vercel.
+- Set `NEXT_PUBLIC_SDA_DEFAULT_DAO_ADDRESS` to the DAO it shows.
+- `NEXT_PUBLIC_DAPP_URL` sets where its "open in DAO DAO" link points.
+- The default Plausible domain is `dao.daodao.zone`.

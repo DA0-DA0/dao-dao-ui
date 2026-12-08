@@ -7,9 +7,10 @@ import {
 } from '@dao-dao/stateless'
 import { DaoSource } from '@dao-dao/types'
 import {
-  FollowState,
+  DaoCardProps,
   StatefulDaoCardProps,
 } from '@dao-dao/types/components/DaoCard'
+import { KVPK_ENABLED } from '@dao-dao/utils'
 
 import { useDaoClient, useFollowingDaos, useMembership } from '../../hooks'
 import { LinkWrapper } from '../LinkWrapper'
@@ -36,14 +37,17 @@ export const DaoCard = (props: StatefulDaoCardProps) => {
     chainId: props.info.chainId,
     coreAddress: props.info.coreAddress,
   }
-  const follow: FollowState = {
-    following: isFollowing(followedDao),
-    updatingFollowing,
-    onFollow: () =>
-      isFollowing(followedDao)
-        ? setUnfollowing(followedDao)
-        : setFollowing(followedDao),
-  }
+  // Following needs key-value storage on this deployment.
+  const follow: DaoCardProps['follow'] = KVPK_ENABLED
+    ? {
+        following: isFollowing(followedDao),
+        updatingFollowing,
+        onFollow: () =>
+          isFollowing(followedDao)
+            ? setUnfollowing(followedDao)
+            : setFollowing(followedDao),
+      }
+    : { hide: true }
 
   return (
     <StatelessDaoCard

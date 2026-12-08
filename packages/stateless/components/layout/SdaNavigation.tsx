@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 
 import { DaoPageMode, DaoTabId } from '@dao-dao/types'
 import { SdaNavigationProps } from '@dao-dao/types/components/SdaNavigation'
-import { MAINNET, getDaoPath as baseGetDaoPath } from '@dao-dao/utils'
+import { DAPP_URL, getDaoPath as baseGetDaoPath } from '@dao-dao/utils'
 
 import { useDao } from '../../contexts'
 import { useDaoNavHelpers } from '../../hooks'
@@ -42,8 +42,6 @@ const getForceCompact = () =>
     : window.innerWidth < FORCE_COMPACT_NAVIGATION_AT_WIDTH
       ? true
       : undefined
-
-const DAPP_URL_PREFIX = `https://${MAINNET ? '' : 'testnet.'}daodao.zone`
 
 export const SdaNavigation = ({
   tabs,
@@ -210,7 +208,7 @@ export const SdaNavigation = ({
               Icon={ArrowOutwardRounded}
               LinkWrapper={LinkWrapper}
               containerClassName="opacity-60"
-              href={DAPP_URL_PREFIX + daoDaoPath}
+              href={DAPP_URL + daoDaoPath}
               label={t('button.viewOnDaoDao')}
             />
           )}

@@ -25,6 +25,7 @@ import {
 } from '@dao-dao/stateless'
 import {
   getSupportedChains,
+  isChainEnabled,
   keepSubDaosInDropdown,
   makeCombineQueryResultsIntoLoadingDataWithError,
   maybeGetChainForChainId,
@@ -55,7 +56,7 @@ export const DappLayout = ({ children }: { children: ReactNode }) => {
     ? walletChainId
     : getSupportedChains()[0].chainId
   // Fallback to default if chain ID invalid.
-  if (!maybeGetChainForChainId(chainId)) {
+  if (!maybeGetChainForChainId(chainId) || !isChainEnabled(chainId)) {
     chainId = getSupportedChains()[0].chainId
   }
 

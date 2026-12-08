@@ -14,6 +14,7 @@ import {
 } from '@dao-dao/types'
 import {
   PFPK_API_BASE,
+  PFPK_ENABLED,
   makeCombineQueryResultsIntoLoadingData,
   makeEmptyUnifiedProfile,
 } from '@dao-dao/utils'
@@ -156,6 +157,8 @@ export const useManageProfile = ({
   })
 
   const ready =
+    // Profiles can only be managed when this deployment has a profile service.
+    PFPK_ENABLED &&
     !profile.loading &&
     !profile.updating &&
     !!currentChainWallet &&
@@ -266,6 +269,8 @@ export const useManageProfile = ({
     // Get all profiles attached to this wallet that are different from the
     // current chain wallet profile.
     const profilesToMerge =
+      // Without a profile service there are no profiles to merge.
+      PFPK_ENABLED &&
       currentChainWallet &&
       !profile.loading &&
       !otherChainWalletProfiles.loading

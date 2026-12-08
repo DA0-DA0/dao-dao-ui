@@ -14,7 +14,12 @@ import {
 import { Expiration } from '@dao-dao/types/contracts/common'
 
 import { getChainForChainId } from './chain'
-import { IPFS_GATEWAY_TEMPLATE, SITE_URL } from './constants'
+import {
+  IMAGE_PROXY_TEMPLATE,
+  IPFS_GATEWAY_HOSTNAME,
+  IPFS_GATEWAY_TEMPLATE,
+  SITE_URL,
+} from './constants'
 
 export function convertFromMicroDenom(denom: string) {
   return denom?.substring(1).toUpperCase()
@@ -438,14 +443,16 @@ export const toAccessibleImageUrl = (
   // of our NextJS allowed image sources. Thus proxy it through a whitelisted
   // domain. This only needs to be used for images that are displayed in the
   // NextJS Image component, which is why it is optional and off by default.
+  // When the image proxy is turned off, the image loads directly.
   if (
     proxy &&
+    IMAGE_PROXY_TEMPLATE &&
     url.startsWith('http') &&
-    !url.includes('ipfs.daodao.zone') &&
+    !url.includes(IPFS_GATEWAY_HOSTNAME) &&
     !url.includes('ipfs.stargaze.zone') &&
     !url.includes('ipfs-gw.stargaze-apis.com')
   ) {
-    url = `https://img-proxy.daodao.zone/?url=${encodeURIComponent(url)}`
+    url = IMAGE_PROXY_TEMPLATE.replace('URL', encodeURIComponent(url))
   }
 
   return url

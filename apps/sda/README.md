@@ -3,6 +3,8 @@
 Web application for viewing a single DAO. Live in production at
 [dao.daodao.zone](https://dao.daodao.zone).
 
+To deploy your own instance, see [DEPLOYMENT.md](../../DEPLOYMENT.md).
+
 ## Development
 
 ```bash
@@ -16,46 +18,27 @@ result.
 
 ## Environments
 
-You can choose which environment you want to connect to. The default development
-environment is [Juno Testnet](#testnet).
+Copy one of the committed environment files to `.env.local` before running
+`pnpm dev`. `.env.example` lists every available variable with comments, and
+[DEPLOYMENT.md](../../DEPLOYMENT.md) explains each one.
 
 ### Testnet
 
 Note: you can get Juno Testnet tokens ($JUNOX) from the #faucet channel in the
-main [Juno Discord](https://discord.com/invite/QcWPfK4gJ2). Testnet environment
-variables are in `.env.development` and available by default when running the
-`pnpm dev` command.
+main [Juno Discord](https://discord.com/invite/QcWPfK4gJ2).
 
 ```bash
+cp .env.testnet .env.local
 pnpm dev # starts nextjs dev server
 ```
 
-### Advanced: Other environments
+### Mainnet
 
-By default `pnpm dev` connects to the testnet. For developing against localhost
-or mainnet, copy the appropriate `.env` file to `.env.local`. Having a
-`.env.local` file will override the default `.env.development` file when running
-`pnpm dev`.
-
-#### Mainnet
-
-NOTE: this will be using the real Juno network and real $JUNO tokens. Use with
-caution. We highly recommend using the [Juno Testnet .env config](#testnet) for
-local development.
+NOTE: this will be using real networks and real tokens. Use with caution. We
+highly recommend using the [testnet config](#testnet) for local development.
 
 ```bash
 cp .env.mainnet .env.local
-```
-
-#### Localhost
-
-This will be using a local development instance in Docker. See the
-[dao-contracts
-repo](https://github.com/DA0-DA0/dao-contracts#deploying-in-a-development-environment)
-for instructions on running a local development environment.
-
-```bash
-cp .env.localhost .env.local
 ```
 
 ## Requirements

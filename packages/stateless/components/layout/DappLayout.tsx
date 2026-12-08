@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react'
 
 import { DappLayoutProps } from '@dao-dao/types'
 import {
+  INBOX_ENABLED,
   PAGE_PADDING_BOTTOM_CLASSES,
   PAGE_PADDING_HORIZONTAL_CLASSES,
   PAGE_PADDING_TOP_CLASSES,
@@ -147,7 +148,11 @@ export const DappLayout = ({
             homeDockItem,
             searchDockItem,
             ...(navigationProps.walletConnected
-              ? [notificationsDockItem, profileDockItem]
+              ? [
+                  // Notifications need the inbox on this deployment.
+                  ...(INBOX_ENABLED ? [notificationsDockItem] : []),
+                  profileDockItem,
+                ]
               : [logInDockItem]),
           ]}
         />

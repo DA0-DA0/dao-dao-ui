@@ -103,9 +103,9 @@ export const ImportMultisigModal = ({
             if (newAddress) {
               try {
                 const { prefix } = fromBech32(newAddress)
-                const matchingChainId = getConfiguredChains().find(
-                  ({ chain }) => chain.bech32Prefix === prefix
-                )?.chainId
+                const matchingChainId = getConfiguredChains({
+                  includeDisabled: true,
+                }).find(({ chain }) => chain.bech32Prefix === prefix)?.chainId
                 if (matchingChainId && matchingChainId !== chainId) {
                   setValue('chainId', matchingChainId)
                 }

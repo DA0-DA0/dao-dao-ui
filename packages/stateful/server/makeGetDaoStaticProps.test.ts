@@ -5,7 +5,17 @@ const mocks = vi.hoisted(() => ({
   daoInit: vi.fn(),
   dehydrate: vi.fn(() => ({ dehydrated: true })),
   fetchQuery: vi.fn(),
-  getChainIdsForAddress: vi.fn(() => ['thorchain-1']),
+  getChainIdsForAddress: vi.fn(
+    (_address: string, _options?: { includeDisabled?: boolean }) => [
+      'thorchain-1',
+    ]
+  ),
+  getConfiguredGovChainByName: vi.fn(
+    (
+      _name: string,
+      _options?: { includeDisabled?: boolean }
+    ): { chainId: string } | undefined => undefined
+  ),
   getDao: vi.fn(),
   processError: vi.fn(),
   networkError:
@@ -47,8 +57,11 @@ vi.mock('@dao-dao/utils', () => ({
   decodeGovProposal: vi.fn(),
   getChainForChainId: vi.fn(() => ({ chainId: 'thorchain-1' })),
   getChainIdsForAddress: mocks.getChainIdsForAddress,
-  getConfiguredGovChainByName: vi.fn(),
-  getDaoPath: vi.fn(),
+  getConfiguredGovChainByName: mocks.getConfiguredGovChainByName,
+  getDaoPath: vi.fn(
+    (mode: string, address: string) =>
+      (mode === 'dapp' ? '/dao/' : '/') + address
+  ),
   isErrorWithSubstring: (error: unknown, substrings: string | string[]) => {
     const message = error instanceof Error ? error.message : String(error)
     return (Array.isArray(substrings) ? substrings : [substrings]).some(
@@ -83,7 +96,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   mocks.fetchQuery.mockResolvedValue(undefined)
+  mocks.getChainIdsForAddress.mockReset()
   mocks.getChainIdsForAddress.mockReturnValue(['thorchain-1'])
+  mocks.getConfiguredGovChainByName.mockReset()
+  mocks.getConfiguredGovChainByName.mockReturnValue(undefined)
   mocks.getDao.mockReturnValue({
     description: 'DAO description',
     info: { items: {} },
@@ -209,5 +225,74 @@ describe('makeGetDaoStaticProps', () => {
       revalidate: 60,
     })
     expect(mocks.processError).not.toHaveBeenCalled()
+  })
+})
+
+describe('chains not enabled on this deployment', () => {
+  it('renders the not-supported page for a DAO on a disabled chain', async () => {
+    // Juno is not enabled: only the includeDisabled lookup finds it.
+    mocks.getChainIdsForAddress.mockImplementation((_address, options) => {
+      if (options?.includeDisabled) {
+        return ['juno-1']
+      }
+      throw new Error('Unsupported chain: unrecognized prefix "juno"')
+    })
+
+    const result = await getStaticProps()
+
+    expect(result).toEqual({
+      props: {
+        locale: 'en',
+        title: 'title.chainNotSupported',
+        description: '',
+        dehydratedQueryClientState: { dehydrated: true },
+        unsupportedChainId: 'juno-1',
+      },
+    })
+    expect(mocks.getDao).not.toHaveBeenCalled()
+  })
+
+  it('links the SDA to the DAO home on the DAO DAO app', async () => {
+    mocks.getChainIdsForAddress.mockImplementation((_address, options) =>
+      options?.includeDisabled ? ['juno-1'] : []
+    )
+
+    await expect(
+      makeGetDaoStaticProps({ appMode: 'sda' as never })(context)
+    ).resolves.toMatchObject({
+      props: {
+        unsupportedChainId: 'juno-1',
+        unsupportedChainFallbackPath: '/dao/' + coreAddress,
+      },
+    })
+    expect(mocks.getDao).not.toHaveBeenCalled()
+  })
+
+  it('renders the not-supported page for a disabled chain governance name', async () => {
+    mocks.getConfiguredGovChainByName.mockImplementation((_name, options) =>
+      options?.includeDisabled ? { chainId: 'osmosis-1' } : undefined
+    )
+
+    await expect(getStaticProps()).resolves.toMatchObject({
+      props: {
+        title: 'title.chainNotSupported',
+        unsupportedChainId: 'osmosis-1',
+      },
+    })
+    expect(mocks.getDao).not.toHaveBeenCalled()
+  })
+
+  it('still renders DAO not found for an unknown prefix', async () => {
+    mocks.getChainIdsForAddress.mockImplementation(() => {
+      throw new Error('Unsupported chain: unrecognized prefix "abc"')
+    })
+
+    const result = await getStaticProps()
+    expect(result).toMatchObject({
+      props: { title: 'title.daoNotFound' },
+    })
+    expect('props' in result && 'unsupportedChainId' in result.props).toBe(
+      false
+    )
   })
 })

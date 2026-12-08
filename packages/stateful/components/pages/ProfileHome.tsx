@@ -24,7 +24,11 @@ import {
   useThemeContext,
 } from '@dao-dao/stateless'
 import { AccountTab, AccountTabId, Theme } from '@dao-dao/types'
-import { getConfiguredChainConfig, getConfiguredChains } from '@dao-dao/utils'
+import {
+  getConfiguredChainConfig,
+  getConfiguredChains,
+  isChainEnabled,
+} from '@dao-dao/utils'
 
 import { WalletActionsProvider } from '../../actions/providers/wallet'
 import { useEntity, useManageProfile } from '../../hooks'
@@ -85,7 +89,9 @@ export const ProfileHome = () => {
 
   const [walletChainId, setWalletChainId] = useRecoilState(walletChainIdAtom)
   // Switch to a valid chain if not configured.
-  const configuredChainConfig = getConfiguredChainConfig(walletChainId)
+  const configuredChainConfig = isChainEnabled(walletChainId)
+    ? getConfiguredChainConfig(walletChainId)
+    : undefined
   useEffect(() => {
     if (!configuredChainConfig) {
       setWalletChainId(getConfiguredChains()[0].chainId)

@@ -28,6 +28,7 @@ import {
   WalletChainSwitcherProps,
 } from '@dao-dao/types'
 import {
+  KVPK_ENABLED,
   convertActionKeysAndDataToActions,
   encodeActions,
   processError,
@@ -371,72 +372,75 @@ export const ProfileActions = ({
         )}
       </form>
 
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-row items-center justify-between gap-4">
-            <p className="title-text">{t('title.saved')}</p>
+      {/* Saving transactions needs key-value storage on this deployment. */}
+      {KVPK_ENABLED && (
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-row items-center justify-between gap-4">
+              <p className="title-text">{t('title.saved')}</p>
 
-            <Button
-              disabled={loading || actionData.length === 0}
-              onClick={() => {
-                // Clear form and open.
-                saveReset()
-                setSaveModalVisible(true)
-              }}
-              variant="secondary"
-            >
-              {t('button.save')}
-              <Save className="!h-5 !w-5" />
-            </Button>
-          </div>
-
-          <p className="secondary-text">{t('info.txSavesDescription')}</p>
-        </div>
-
-        {!saves.loading && !saves.errored && saves.data.length > 0 ? (
-          <div className="flex flex-row flex-wrap gap-2">
-            {saves.data.map((save, index) => (
               <Button
-                key={index}
-                contentContainerClassName="flex flex-col !items-stretch !gap-0 max-w-[16rem] text-left"
-                onClick={() =>
-                  reset({
-                    // Clone the actions to prevent mutating the original
-                    // save.
-                    actions: cloneDeep(save.actions),
-                  })
-                }
+                disabled={loading || actionData.length === 0}
+                onClick={() => {
+                  // Clear form and open.
+                  saveReset()
+                  setSaveModalVisible(true)
+                }}
                 variant="secondary"
               >
-                <div className="flex flex-row items-center justify-between gap-4">
-                  <p className="body-text">{save.name}</p>
-
-                  <Tooltip title={t('button.delete')}>
-                    <IconButton
-                      Icon={ClearRounded}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        deleteSave(save)
-                      }}
-                      size="xs"
-                      variant="ghost"
-                    />
-                  </Tooltip>
-                </div>
-                {save.description && (
-                  <p className="secondary-text">{save.description}</p>
-                )}
-
-                <p className="caption-text mt-2">
-                  {t('info.actions', { count: save.actions.length })}
-                </p>
+                {t('button.save')}
+                <Save className="!h-5 !w-5" />
               </Button>
-            ))}
+            </div>
+
+            <p className="secondary-text">{t('info.txSavesDescription')}</p>
           </div>
-        ) : (
-          <p className="caption-text">{t('info.nothingFound')}</p>
-        )}
-      </div>
+
+          {!saves.loading && !saves.errored && saves.data.length > 0 ? (
+            <div className="flex flex-row flex-wrap gap-2">
+              {saves.data.map((save, index) => (
+                <Button
+                  key={index}
+                  contentContainerClassName="flex flex-col !items-stretch !gap-0 max-w-[16rem] text-left"
+                  onClick={() =>
+                    reset({
+                      // Clone the actions to prevent mutating the original
+                      // save.
+                      actions: cloneDeep(save.actions),
+                    })
+                  }
+                  variant="secondary"
+                >
+                  <div className="flex flex-row items-center justify-between gap-4">
+                    <p className="body-text">{save.name}</p>
+
+                    <Tooltip title={t('button.delete')}>
+                      <IconButton
+                        Icon={ClearRounded}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          deleteSave(save)
+                        }}
+                        size="xs"
+                        variant="ghost"
+                      />
+                    </Tooltip>
+                  </div>
+                  {save.description && (
+                    <p className="secondary-text">{save.description}</p>
+                  )}
+
+                  <p className="caption-text mt-2">
+                    {t('info.actions', { count: save.actions.length })}
+                  </p>
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <p className="caption-text">{t('info.nothingFound')}</p>
+          )}
+        </div>
+      )}
 
       {/* Save modal */}
       <Modal

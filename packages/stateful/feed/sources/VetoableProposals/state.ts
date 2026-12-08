@@ -8,7 +8,11 @@ import {
   IQueryClient,
   StatefulProposalLineProps,
 } from '@dao-dao/types'
-import { FollowingDaosKvpkClient, isConfiguredChainName } from '@dao-dao/utils'
+import {
+  FollowingDaosKvpkClient,
+  isChainEnabled,
+  isConfiguredChainName,
+} from '@dao-dao/utils'
 
 import { LinkWrapper, ProposalLine } from '../../../components'
 
@@ -37,9 +41,11 @@ export const fetchFeedVetoableProposals = async (
       uuid,
     })
   )
-    // A chain's x/gov module cannot have vetoable proposals.
+    // A chain's x/gov module cannot have vetoable proposals. Only DAOs on
+    // chains enabled on this deployment are shown.
     .filter(
-      ({ chainId, coreAddress }) => !isConfiguredChainName(chainId, coreAddress)
+      ({ chainId, coreAddress }) =>
+        !isConfiguredChainName(chainId, coreAddress) && isChainEnabled(chainId)
     )
 
   if (following.length === 0) {

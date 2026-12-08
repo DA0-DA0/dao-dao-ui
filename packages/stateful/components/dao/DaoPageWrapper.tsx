@@ -5,6 +5,7 @@ import { useRecoilState } from 'recoil'
 
 import { walletChainIdAtom } from '@dao-dao/state/recoil'
 import {
+  ChainNotSupported,
   DaoNotFound,
   ErrorPage500,
   PageLoader,
@@ -30,6 +31,15 @@ export type DaoPageWrapperProps = PropsWithChildren<{
   accentColor?: string | null
   info?: DaoInfo
   error?: string
+  /**
+   * Set when the DAO is on a chain that is not enabled on this deployment.
+   */
+  unsupportedChainId?: string
+  /**
+   * The path of this page on the DAO DAO app when it differs from the current
+   * path (SDA). Used to link to another deployment from the not-supported page.
+   */
+  unsupportedChainFallbackPath?: string
   setIcon?: (icon: string | undefined) => void
   dehydratedQueryClientState?: DehydratedStateWithDependencies
 }>
@@ -45,10 +55,12 @@ export const DaoPageWrapper = ({
   accentColor,
   info,
   error,
+  unsupportedChainId,
+  unsupportedChainFallbackPath,
   setIcon,
   children,
 }: DaoPageWrapperProps) => {
-  const { isReady, isFallback } = useRouter()
+  const { isReady, isFallback, asPath } = useRouter()
   const { setAccentColor, theme } = useThemeContext()
   const { setRootCommandContextMaker } = useAppContext()
 
@@ -154,6 +166,12 @@ export const DaoPageWrapper = ({
               {children}
             </SuspenseLoader>
           </DaoProviders>
+        ) : unsupportedChainId ? (
+          <ChainNotSupported
+            PageHeaderContent={PageHeaderContent}
+            chainId={unsupportedChainId}
+            fallbackPath={unsupportedChainFallbackPath ?? asPath}
+          />
         ) : error ? (
           <ErrorPage500 PageHeaderContent={PageHeaderContent} error={error} />
         ) : (

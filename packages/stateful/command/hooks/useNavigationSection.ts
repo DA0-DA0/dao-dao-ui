@@ -3,6 +3,7 @@ import { useRouter } from 'next/router'
 import { useTranslation } from 'react-i18next'
 
 import { CommandModalContextSection } from '@dao-dao/types'
+import { INBOX_ENABLED } from '@dao-dao/utils'
 
 import { useWallet } from '../../hooks'
 
@@ -23,7 +24,8 @@ export const useNavigationSection = (): CommandModalContextSection => {
         Icon: HomeOutlined,
         href: '/',
       },
-      ...(isWalletConnected
+      // Notifications need the inbox on this deployment.
+      ...(isWalletConnected && INBOX_ENABLED
         ? [
             {
               name: t('title.notifications'),

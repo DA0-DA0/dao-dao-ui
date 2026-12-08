@@ -18,7 +18,7 @@ import {
   FollowState,
   LoadingData,
 } from '@dao-dao/types'
-import { getDaoProposalSinglePrefill } from '@dao-dao/utils'
+import { KVPK_ENABLED, getDaoProposalSinglePrefill } from '@dao-dao/utils'
 
 import {
   useDaoTabs,
@@ -135,7 +135,8 @@ export const InnerDaoDappHome = ({
         ButtonLink={ButtonLink}
         LinkWrapper={LinkWrapper}
         SuspenseLoader={SuspenseLoader}
-        follow={follow}
+        // Following needs key-value storage on this deployment.
+        follow={KVPK_ENABLED ? follow : undefined}
         initialActionsVerified={initialActionsVerified}
         onSelectTabId={onSelectTabId}
         selectedTabId={tabId}

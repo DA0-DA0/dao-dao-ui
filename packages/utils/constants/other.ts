@@ -1,4 +1,5 @@
-// Constants NOT derived from environment variables.
+// Constants NOT derived from environment variables. Deployment settings (indexer,
+// websocket, IPFS gateway and so on) live in `env.ts`.
 
 import { ChainId } from '@dao-dao/types'
 
@@ -106,14 +107,6 @@ export const WHITE_WHALE_PRICES_API =
 export const ASTROPORT_PRICES_API =
   'https://api.astroport.fi/api/tokens/DENOM?chainId=neutron-1'
 
-// Indexer
-export const INDEXER_URL = 'https://indexer.daodao.zone'
-
-// WebSockets API
-export const WEB_SOCKET_PUSHER_APP_KEY = 'daodao'
-export const WEB_SOCKET_PUSHER_HOST = 'ws.indexer.zone'
-export const WEB_SOCKET_PUSHER_PORT = 443
-
 // KVPK prefix for saved Me page transactions.
 export const ME_SAVED_TX_PREFIX = 'savedTx:'
 
@@ -121,8 +114,6 @@ export const ME_SAVED_TX_PREFIX = 'savedTx:'
 export const ICA_CHAINS_TX_PREFIX = 'ica:'
 
 export const CHAIN_GAS_MULTIPLIER = 2
-
-export const IPFS_GATEWAY_TEMPLATE = 'https://ipfs.daodao.zone/ipfs/PATH'
 
 export const SKIP_API_BASE = 'https://api.skip.build'
 

@@ -7,6 +7,8 @@
 
 import * as Sentry from '@sentry/nextjs'
 
+import { isSentryEnabled } from '@dao-dao/utils/sentry'
+
 const SENTRY_DSN = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN
 
 Sentry.init({
@@ -16,6 +18,10 @@ Sentry.init({
   // Adjust this value in production, or use tracesSampler for greater control
   tracesSampleRate: 0,
 
-  // Only send errors to Sentry if production environment.
-  enabled: process.env.NODE_ENV === 'production',
+  // Only send errors to Sentry in production builds of DAO DAO's own
+  // deployments. Other deployments never report to Sentry.
+  enabled: isSentryEnabled({
+    siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+    nodeEnv: process.env.NODE_ENV,
+  }),
 })

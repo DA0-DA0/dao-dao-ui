@@ -1,7 +1,10 @@
 import { atomFamily, selectorFamily } from 'recoil'
 
 import { DiscordNotifierRegistration } from '@dao-dao/types'
-import { DISCORD_NOTIFIER_API_BASE } from '@dao-dao/utils'
+import {
+  DISCORD_NOTIFIER_API_BASE,
+  DISCORD_NOTIFIER_ENABLED,
+} from '@dao-dao/utils'
 
 type DiscordNotifierRegistrationsOptions = {
   chainId: string
@@ -25,6 +28,11 @@ export const discordNotifierRegistrationsSelector = selectorFamily<
   get:
     ({ chainId, coreAddress, walletPublicKey }) =>
     async ({ get }) => {
+      // No Discord notifier on this deployment.
+      if (!DISCORD_NOTIFIER_ENABLED) {
+        return []
+      }
+
       get(
         refreshDiscordNotifierRegistrationsAtom({
           chainId,

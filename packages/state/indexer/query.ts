@@ -57,7 +57,7 @@ export const queryIndexer = async <T = any>({
   // ttl,
   allowedModes = [SupportedChainIndexerMode.All],
 }: QueryIndexerOptions): Promise<T | undefined> => {
-  if (!isIndexerQuerySupported({ chainId, allowedModes })) {
+  if (!INDEXER_URL || !isIndexerQuerySupported({ chainId, allowedModes })) {
     throw new Error(CommonError.NoIndexerForChain)
   }
 
@@ -118,6 +118,7 @@ export const queryIndexerUpStatus = async ({
   chainId,
 }: WithChainId<{}>): Promise<IndexerUpStatus> => {
   if (
+    !INDEXER_URL ||
     !chainIsIndexed(
       chainId,
       SupportedChainIndexerMode.Tx,

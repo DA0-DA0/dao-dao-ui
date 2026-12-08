@@ -32,6 +32,7 @@ import {
   SupportedChainIndexerMode,
 } from '@dao-dao/types'
 import {
+  SEARCH_ENABLED,
   SITE_TITLE,
   SITE_URL,
   chainIsIndexed,
@@ -103,6 +104,7 @@ export const Home: NextPage<StatefulHomeProps> = ({
   })
   // DAO search is backed by the indexer, so only show it on indexed chains.
   const searchEnabled =
+    SEARCH_ENABLED &&
     !!chainId &&
     chainIsIndexed(
       chainId,

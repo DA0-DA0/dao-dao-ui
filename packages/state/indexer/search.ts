@@ -13,6 +13,7 @@ import {
   DAOS_HIDDEN_FROM_SEARCH,
   INACTIVE_DAO_NAMES,
   SEARCH_API_KEY,
+  SEARCH_ENABLED,
   SEARCH_HOST,
   chainIsIndexed,
 } from '@dao-dao/utils'
@@ -84,9 +85,9 @@ export const searchDaos = async ({
   exclude = [],
   sort = ['value.createdAtEpoch:desc', 'value.proposalCount:desc'],
 }: SearchDaosOptions): Promise<SearchResponse<DaoSearchResult>> => {
-  const client = await loadMeilisearchClient()
-
+  // Search is not configured on this deployment, or the chain is not indexed.
   if (
+    !SEARCH_ENABLED ||
     !chainIsIndexed(
       chainId,
       SupportedChainIndexerMode.Tx,
@@ -95,6 +96,8 @@ export const searchDaos = async ({
   ) {
     throw new Error(CommonError.NoIndexerForChain)
   }
+
+  const client = await loadMeilisearchClient()
 
   const index = client.index(chainId + '_daos')
 
@@ -168,9 +171,9 @@ export const searchDaoProposals = async ({
   recentFirst,
   excludeHidden,
 }: SearchDaoProposalsOptions): Promise<DaoProposalSearchResult[]> => {
-  const client = await loadMeilisearchClient()
-
+  // Search is not configured on this deployment, or the chain is not indexed.
   if (
+    !SEARCH_ENABLED ||
     !chainIsIndexed(
       chainId,
       SupportedChainIndexerMode.Tx,
@@ -179,6 +182,8 @@ export const searchDaoProposals = async ({
   ) {
     throw new Error(CommonError.NoIndexerForChain)
   }
+
+  const client = await loadMeilisearchClient()
 
   const index = client.index(chainId + '_proposals')
 
@@ -244,11 +249,12 @@ export const searchGovProposals = async ({
   results: GovProposalSearchResult[]
   total: number
 }> => {
-  const client = await loadMeilisearchClient()
-
-  if (!chainIsIndexed(chainId)) {
+  // Search is not configured on this deployment, or the chain is not indexed.
+  if (!SEARCH_ENABLED || !chainIsIndexed(chainId)) {
     throw new Error(CommonError.NoIndexerForChain)
   }
+
+  const client = await loadMeilisearchClient()
 
   const index = client.index(chainId + '_gov-proposals')
 

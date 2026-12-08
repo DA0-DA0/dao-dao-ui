@@ -37,6 +37,7 @@ import { getCosmWasmClientForChainId } from './client'
 import {
   CHAIN_ENDPOINTS,
   CONFIGURED_CHAINS,
+  ENABLED_CHAIN_IDS,
   MAINNET,
   RPC_FALLBACK_ENDPOINTS,
   SUPPORTED_CHAINS,
@@ -59,11 +60,7 @@ export const getRpcForChainId = (
   // Offset will try a different RPC from the list of available RPCs.
   offset = 0
 ): string => {
-  let rpc = (
-    (chainId in CHAIN_ENDPOINTS &&
-      CHAIN_ENDPOINTS[chainId as keyof typeof CHAIN_ENDPOINTS]) ||
-    {}
-  )?.rpc
+  let rpc = CHAIN_ENDPOINTS[chainId]?.rpc
   // Try preferred RPC 3 times before falling back to chain registry.
   if (rpc && offset < 3) {
     return rpc
@@ -98,7 +95,8 @@ const MAX_RPCS_PER_CHAIN = 6
 
 /**
  * Get the ordered list of RPC endpoints to use for read queries on the given
- * chain: the preferred RPC in `CHAIN_ENDPOINTS`, the free fallbacks in
+ * chain: the preferred RPC in `CHAIN_ENDPOINTS` (including any deployment
+ * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), the free fallbacks in
  * `RPC_FALLBACK_ENDPOINTS`, cosmos.directory, then the chain registry RPCs.
  * URLs use https without a trailing slash, duplicates are removed, and at most
  * 6 are returned.
@@ -112,11 +110,7 @@ export const getRpcsForChainId = (chainId: string): string[] => {
     throw new Error(`Unknown chain ID "${chainId}"`)
   }
 
-  const preferred = (
-    (chainId in CHAIN_ENDPOINTS &&
-      CHAIN_ENDPOINTS[chainId as keyof typeof CHAIN_ENDPOINTS]) ||
-    undefined
-  )?.rpc
+  const preferred = CHAIN_ENDPOINTS[chainId]?.rpc
 
   const rpcs = [
     ...(preferred ? [preferred] : []),
@@ -149,11 +143,7 @@ export const getLcdForChainId = (
   // Offset will try a different LCD from the list of available LCDs.
   offset = 0
 ): string => {
-  let lcd = (
-    (chainId in CHAIN_ENDPOINTS &&
-      CHAIN_ENDPOINTS[chainId as keyof typeof CHAIN_ENDPOINTS]) ||
-    {}
-  )?.rest
+  let lcd = CHAIN_ENDPOINTS[chainId]?.rest
   // Try preferred LCD 3 times before falling back to chain registry.
   if (lcd && offset < 3) {
     return lcd
@@ -581,23 +571,51 @@ export const mustGetConfiguredChainConfig = (
   return config
 }
 
-export const getConfiguredChains = ({
-  mainnet = MAINNET,
-}: {
-  mainnet?: boolean
-} = {}): ConfiguredChain[] =>
-  CONFIGURED_CHAINS.filter((config) => config.mainnet === mainnet).map(
-    (config) => ({
-      chain: getChainForChainId(config.chainId),
-      ...config,
-    })
-  )
+/**
+ * Whether or not this deployment lists, routes to and offers creation on the
+ * given chain. Always true unless `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS` is set.
+ * Lookups by chain ID (`getSupportedChainConfig`, `getConfiguredChainConfig`,
+ * etc.) are not affected so cross-chain accounts keep working.
+ */
+export const isChainEnabled = (chainId: string): boolean =>
+  !ENABLED_CHAIN_IDS || ENABLED_CHAIN_IDS.has(chainId)
 
 /**
- * Find configured chain with governance module by name.
+ * Get configured chains: supported chains and other chains that show up in the
+ * governance UI. Only chains enabled on this deployment are returned unless
+ * `includeDisabled` is set.
  */
-export const getConfiguredGovChainByName = (govName: string) =>
-  getConfiguredChains().find(({ name, noGov }) => name === govName && !noGov)
+export const getConfiguredChains = ({
+  mainnet = MAINNET,
+  includeDisabled = false,
+}: {
+  mainnet?: boolean
+  /**
+   * Include chains that are not enabled on this deployment. Use this only to
+   * resolve or display data on other chains, never to list or route.
+   */
+  includeDisabled?: boolean
+} = {}): ConfiguredChain[] =>
+  CONFIGURED_CHAINS.filter(
+    (config) =>
+      config.mainnet === mainnet &&
+      (includeDisabled || isChainEnabled(config.chainId))
+  ).map((config) => ({
+    chain: getChainForChainId(config.chainId),
+    ...config,
+  }))
+
+/**
+ * Find configured chain with governance module by name. Only chains enabled on
+ * this deployment are found unless `includeDisabled` is set.
+ */
+export const getConfiguredGovChainByName = (
+  govName: string,
+  { includeDisabled = false }: { includeDisabled?: boolean } = {}
+) =>
+  getConfiguredChains({ includeDisabled }).find(
+    ({ name, noGov }) => name === govName && !noGov
+  )
 
 /**
  * Whether or not a given string is the configured name for a given chain. This
@@ -668,11 +686,13 @@ export const isSupportedChain = (chainId: string): boolean =>
   getSupportedChainConfig(chainId) !== undefined
 
 /**
- * Get chains with DAO DAO deployed.
+ * Get chains with DAO DAO deployed. Only chains enabled on this deployment are
+ * returned unless `includeDisabled` is set.
  */
 export const getSupportedChains = ({
   mainnet = MAINNET,
   indexer,
+  includeDisabled = false,
 }: {
   /**
    * Whether or not to fetch supported chains on mainnet or testnet. Defaults to
@@ -683,10 +703,16 @@ export const getSupportedChains = ({
    * Optionally filter by chains that have an indexer.
    */
   indexer?: SupportedChainIndexerMode | SupportedChainIndexerMode[]
+  /**
+   * Include chains that are not enabled on this deployment. Use this only to
+   * resolve or display data on other chains, never to list or route.
+   */
+  includeDisabled?: boolean
 } = {}): SupportedChain[] =>
   SUPPORTED_CHAINS.filter(
     (config) =>
       (mainnet === undefined || config.mainnet === mainnet) &&
+      (includeDisabled || isChainEnabled(config.chainId)) &&
       (indexer === undefined ||
         (Array.isArray(indexer)
           ? indexer.includes(config.indexer)
@@ -715,11 +741,26 @@ export const chainIsIndexed = (
 }
 
 /**
- * Returns the supported chain IDs for the given address based on the prefix.
- * Throws error if none found.
+ * Get the chain to default to when none is selected: Juno if enabled on this
+ * deployment, otherwise the first enabled supported chain.
  */
-export const getChainIdsForAddress = (address: string): string[] => {
-  const supportedChains = getSupportedChains()
+export const getDefaultChainId = (): string => {
+  const juno = MAINNET ? ChainId.JunoMainnet : ChainId.JunoTestnet
+  return isChainEnabled(juno)
+    ? juno
+    : (getSupportedChains()[0]?.chainId ?? juno)
+}
+
+/**
+ * Returns the supported chain IDs for the given address based on the prefix.
+ * Throws error if none found. Only chains enabled on this deployment are
+ * matched unless `includeDisabled` is set.
+ */
+export const getChainIdsForAddress = (
+  address: string,
+  { includeDisabled = false }: { includeDisabled?: boolean } = {}
+): string[] => {
+  const supportedChains = getSupportedChains({ includeDisabled })
 
   // Match supported chain from address prefix. Hopefully there is only one. Use
   // the first.

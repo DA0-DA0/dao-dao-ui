@@ -13,6 +13,7 @@ import {
   SITE_URL,
   getConfiguredChainConfig,
   getConfiguredChains,
+  isChainEnabled,
 } from '@dao-dao/utils'
 
 import { useEntity, useManageProfile, useWallet } from '../../hooks'
@@ -31,7 +32,9 @@ export const EditProfile = () => {
 
   const [walletChainId, setWalletChainId] = useRecoilState(walletChainIdAtom)
   // Switch to a valid chain if not configured.
-  const configuredChainConfig = getConfiguredChainConfig(walletChainId)
+  const configuredChainConfig = isChainEnabled(walletChainId)
+    ? getConfiguredChainConfig(walletChainId)
+    : undefined
   useEffect(() => {
     if (!configuredChainConfig) {
       setWalletChainId(getConfiguredChains()[0].chainId)

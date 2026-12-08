@@ -14,6 +14,12 @@ You can find more info in our [documentation](https://docs.daodao.zone). Join
 the [DAO DAO Discord](https://discord.daodao.zone) if you're interested in
 becoming a contributor.
 
+## Deploying your own instance
+
+To host DAO DAO UI on your own domain, with your own chains, endpoints, storage
+and services, follow [DEPLOYMENT.md](./DEPLOYMENT.md). Everything is configured
+through environment variables; no source changes are needed.
+
 ## Development
 
 ### Clone this repo and install dependencies
@@ -29,7 +35,9 @@ pnpm i
 To run the server on mainnet, copy `.env.mainnet` to `.env.local` in the app
 folder you care about (likely `apps/dapp`).
 
-Copy `.env.testnet` instead if you want to run testnet.
+Copy `.env.testnet` instead if you want to run testnet. Every available variable
+is listed and explained in the app's `.env.example` and in
+[DEPLOYMENT.md](./DEPLOYMENT.md).
 
 ### Run dev server
 

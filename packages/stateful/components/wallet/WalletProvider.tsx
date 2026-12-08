@@ -34,10 +34,13 @@ import {
 import { useUpdatingRef } from '@dao-dao/stateless'
 import {
   CHAIN_ENDPOINTS,
-  MAINNET,
+  ALLOWED_IFRAME_PARENT_ORIGINS as CONFIGURED_IFRAME_PARENT_ORIGINS,
   SITE_TITLE,
   SITE_URL,
+  WALLETCONNECT_PROJECT_ID,
   WEB3AUTH_CLIENT_ID,
+  WEB3AUTH_ENABLED,
+  WEB3AUTH_NETWORK,
   assets,
   chains,
   getKeplrFromWindow,
@@ -52,12 +55,7 @@ leapMetamaskWallets[0].walletInfo.prettyName = 'MetaMask (Leap Snap)'
 cosmosExtensionMetamaskWallets[0].walletInfo.prettyName =
   'MetaMask (Cosmos Extension)'
 
-const ALLOWED_IFRAME_PARENT_ORIGINS = [
-  'https://daodao.zone',
-  'https://dao.daodao.zone',
-  'https://app.osmosis.zone',
-  'http://localhost:3000',
-]
+const ALLOWED_IFRAME_PARENT_ORIGINS = [...CONFIGURED_IFRAME_PARENT_ORIGINS]
 // Support localhost dev env and vercel preview links.
 if (!ALLOWED_IFRAME_PARENT_ORIGINS.includes(SITE_URL)) {
   ALLOWED_IFRAME_PARENT_ORIGINS.push(SITE_URL)
@@ -72,47 +70,50 @@ export const WalletProvider = ({ children }: WalletProviderProps) => {
 
   const setWeb3AuthPrompt = useSetRecoilState(web3AuthPromptAtom)
 
-  // Google, Apple, Discord, Twitter
+  // Google, Apple, Discord, Twitter. Only offered when this deployment has a
+  // Web3Auth client ID.
   const web3AuthWallets = useMemo(
     () =>
-      makeWeb3AuthWallets({
-        loginMethods: [
-          {
-            provider: 'google',
-            name: 'Google',
-            logo: 'https://bafkreihcbb7vqxb3ee52kn5fnsf4rzqtjru5n6q2k4ungbw7k3ljpnhhvm.ipfs.nftstorage.link/',
-          },
-          {
-            provider: 'apple',
-            name: 'Apple',
-            logo: 'https://bafkreih5fbwcnzq4xmarrgcf5wkr5mpx5gfia2loj5fruaa542v7kwv5iq.ipfs.nftstorage.link/',
-          },
-          {
-            provider: 'discord',
-            name: 'Discord',
-            logo: 'https://bafkreifssoo7ljepiix4tvrpe4gbqlyhwx6vu6rtir4ou45pj7nv5mjnhm.ipfs.nftstorage.link/',
-          },
-          {
-            provider: 'twitter',
-            name: 'Twitter',
-            logo: 'https://bafkreibfs3mpmwmaxqakpkpss7pjoe4tl2td3ghxt2mi75pyvrm47qn4jy.ipfs.nftstorage.link/',
-          },
-        ],
-        client: {
-          clientId: WEB3AUTH_CLIENT_ID,
-          web3AuthNetwork: MAINNET ? 'cyan' : 'testnet',
-        },
-        promptSign: (...params: Parameters<PromptSign>): Promise<boolean> =>
-          new Promise((resolve) =>
-            setWeb3AuthPrompt({
-              signData: params[1],
-              resolve: (approved) => {
-                setWeb3AuthPrompt(undefined)
-                resolve(approved)
+      !WEB3AUTH_ENABLED
+        ? []
+        : makeWeb3AuthWallets({
+            loginMethods: [
+              {
+                provider: 'google',
+                name: 'Google',
+                logo: 'https://bafkreihcbb7vqxb3ee52kn5fnsf4rzqtjru5n6q2k4ungbw7k3ljpnhhvm.ipfs.nftstorage.link/',
               },
-            })
-          ),
-      }),
+              {
+                provider: 'apple',
+                name: 'Apple',
+                logo: 'https://bafkreih5fbwcnzq4xmarrgcf5wkr5mpx5gfia2loj5fruaa542v7kwv5iq.ipfs.nftstorage.link/',
+              },
+              {
+                provider: 'discord',
+                name: 'Discord',
+                logo: 'https://bafkreifssoo7ljepiix4tvrpe4gbqlyhwx6vu6rtir4ou45pj7nv5mjnhm.ipfs.nftstorage.link/',
+              },
+              {
+                provider: 'twitter',
+                name: 'Twitter',
+                logo: 'https://bafkreibfs3mpmwmaxqakpkpss7pjoe4tl2td3ghxt2mi75pyvrm47qn4jy.ipfs.nftstorage.link/',
+              },
+            ],
+            client: {
+              clientId: WEB3AUTH_CLIENT_ID,
+              web3AuthNetwork: WEB3AUTH_NETWORK,
+            },
+            promptSign: (...params: Parameters<PromptSign>): Promise<boolean> =>
+              new Promise((resolve) =>
+                setWeb3AuthPrompt({
+                  signData: params[1],
+                  resolve: (approved) => {
+                    setWeb3AuthPrompt(undefined)
+                    resolve(approved)
+                  },
+                })
+              ),
+          }),
     [setWeb3AuthPrompt]
   )
 
@@ -171,17 +172,18 @@ export const WalletProvider = ({ children }: WalletProviderProps) => {
       endpointOptions={{
         // Load all custom chain endpoints into wallet provider.
         endpoints: Object.entries(CHAIN_ENDPOINTS).reduce(
-          (acc, [chainId, { rpc, rest }]) => {
+          (acc, [chainId, endpoints]) => {
+            const { rpc, rest } = endpoints ?? {}
             const chainName = maybeGetChainForChainId(chainId)?.chainName
-            if (!chainName) {
+            if (!chainName || (!rpc && !rest)) {
               return acc
             }
 
             return {
               ...acc,
               [chainName]: {
-                rpc: [rpc],
-                rest: [rest],
+                rpc: rpc ? [rpc] : [],
+                rest: rest ? [rest] : [],
                 isLazy: true,
               },
             }
@@ -197,8 +199,8 @@ export const WalletProvider = ({ children }: WalletProviderProps) => {
       }}
       walletConnectOptions={{
         signClient: {
-          // https://cloud.walletconnect.com
-          projectId: '2021db728d55be8401efaf25f4e534cd',
+          // https://dashboard.reown.com
+          projectId: WALLETCONNECT_PROJECT_ID,
           relayUrl: 'wss://relay.walletconnect.org',
           metadata: {
             name: SITE_TITLE,

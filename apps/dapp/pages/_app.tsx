@@ -33,6 +33,10 @@ import {
 import { DaoPageMode } from '@dao-dao/types'
 import {
   DEFAULT_SITE_DESCRIPTION,
+  PLAUSIBLE_API,
+  PLAUSIBLE_DISABLED,
+  PLAUSIBLE_DOMAIN,
+  PLAUSIBLE_SCRIPT_SRC,
   SITE_IMAGE,
   SITE_TITLE,
   SITE_URL,
@@ -77,11 +81,14 @@ const InnerApp = ({ Component, pageProps }: AppProps) => {
 
   return (
     <PlausibleProvider
-      domain="daodao.zone"
+      domain={PLAUSIBLE_DOMAIN || 'daodao.zone'}
+      // Only force analytics off when turned off. Otherwise next-plausible only
+      // loads the script in production.
+      enabled={PLAUSIBLE_DISABLED ? false : undefined}
       scriptProps={{
-        src: 'https://vis.daodao.zone/dao/dao.js',
+        src: PLAUSIBLE_SCRIPT_SRC,
         // @ts-ignore
-        'data-api': 'https://vis.daodao.zone/dao/event',
+        'data-api': PLAUSIBLE_API,
       }}
       taggedEvents
       trackOutboundLinks
