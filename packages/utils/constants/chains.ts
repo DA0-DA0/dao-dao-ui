@@ -18,6 +18,7 @@ import _ALL_CODE_HASHES from './codeHashes.json'
 import _ALL_CODE_IDS from './codeIds.json'
 import {
   CHAIN_ENDPOINT_OVERRIDES,
+  CHAIN_INDEXER_OVERRIDES,
   INDEXER_DISABLED_CHAIN_IDS,
   INDEXER_URL,
   MAINNET,
@@ -614,20 +615,53 @@ if (unknownIndexerDisabledChainIds.length) {
   )
 }
 
+// Fail the build when an operator's indexer names a chain that is not
+// supported, or a chain whose indexer is also turned off.
+const unknownIndexerOverrideChainIds = TEST_ENV
+  ? []
+  : Object.keys(CHAIN_INDEXER_OVERRIDES).filter(
+      (chainId) => !BASE_SUPPORTED_CHAINS.some((c) => c.chainId === chainId)
+    )
+if (unknownIndexerOverrideChainIds.length) {
+  throw new EnvConfigError(
+    'NEXT_PUBLIC_CHAIN_INDEXERS',
+    `not supported chain IDs: ${unknownIndexerOverrideChainIds.join(', ')}.`
+  )
+}
+const contradictoryIndexerChainIds = Object.keys(
+  CHAIN_INDEXER_OVERRIDES
+).filter((chainId) => INDEXER_DISABLED_CHAIN_IDS.includes(chainId))
+if (contradictoryIndexerChainIds.length) {
+  throw new EnvConfigError(
+    'NEXT_PUBLIC_CHAIN_INDEXERS',
+    `${contradictoryIndexerChainIds.join(', ')} also listed in NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS; remove each chain from one of the two variables.`
+  )
+}
+
 /**
- * Apply the deployment's indexer settings: a chain's indexer is turned off when
- * the indexer is turned off globally (`NEXT_PUBLIC_INDEXER_URL=none`) or for
- * that chain (`NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`), so every
- * `chainIsIndexed` gate falls back to chain queries.
+ * Apply the deployment's indexer settings to a chain's indexer mode:
+ * 1. a chain with its own indexer in `NEXT_PUBLIC_CHAIN_INDEXERS` gets that
+ *    entry's mode;
+ * 2. otherwise the indexer is turned off when DAO DAO's indexer is turned off
+ *    (`NEXT_PUBLIC_INDEXER_URL=none`) or the chain is listed in
+ *    `NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`;
+ * 3. otherwise the built-in mode is kept.
+ * Every `chainIsIndexed` gate and the indexer up status check follow the
+ * result, and `getIndexerUrlForChainId` returns the matching URL.
  */
 const applyIndexerSettings = <
   T extends { chainId: string; indexer: SupportedChainIndexerMode },
 >(
   chain: T
-): T =>
-  !INDEXER_URL || INDEXER_DISABLED_CHAIN_IDS.includes(chain.chainId)
+): T => {
+  const override = CHAIN_INDEXER_OVERRIDES[chain.chainId]
+  if (override) {
+    return { ...chain, indexer: override.mode as SupportedChainIndexerMode }
+  }
+  return !INDEXER_URL || INDEXER_DISABLED_CHAIN_IDS.includes(chain.chainId)
     ? { ...chain, indexer: SupportedChainIndexerMode.None }
     : chain
+}
 
 // Extract info from JSON config.
 export let SUPPORTED_CHAINS: SupportedChainConfig[] = BASE_SUPPORTED_CHAINS.map(

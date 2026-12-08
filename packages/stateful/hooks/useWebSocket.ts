@@ -16,6 +16,7 @@ import {
 } from '@dao-dao/stateless'
 import { ContractVersion, ParametersExceptFirst } from '@dao-dao/types'
 import {
+  chainHasWebSocket,
   objectMatchesStructure,
   webSocketChannelNameForDao,
 } from '@dao-dao/utils'
@@ -240,8 +241,13 @@ export const useOnDaoWebSocketMessage = <D = any>(
   return {
     ...response,
     listening:
-      // Unless indexer is caught up, mark as not listening.
-      indexerUp.loading || indexerUp.errored || !indexerUp.data.caughtUp
+      // Unless the websocket serves this chain and the indexer is caught up,
+      // mark as not listening so the fallback refreshes instead. A chain served
+      // by the operator's own indexer gets no events from DAO DAO's websocket.
+      !chainHasWebSocket(chainId) ||
+      indexerUp.loading ||
+      indexerUp.errored ||
+      !indexerUp.data.caughtUp
         ? false
         : response.listening,
   }

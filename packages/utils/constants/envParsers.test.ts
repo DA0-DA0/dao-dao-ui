@@ -7,6 +7,7 @@ import {
   isEnvUrlSet,
   parseChainEndpoints,
   parseChainIdList,
+  parseChainIndexers,
   parseEnvPort,
   parseEnvPositiveNumber,
   parseEnvString,
@@ -252,5 +253,89 @@ describe('parseEnvPort', () => {
     expect(() => parseEnvPort('X', '70000', 443)).toThrow(EnvConfigError)
     expect(() => parseEnvPort('X', '44.3', 443)).toThrow(EnvConfigError)
     expect(() => parseEnvPort('X', 'abc', 443)).toThrow(EnvConfigError)
+  })
+})
+
+describe('parseChainIndexers', () => {
+  const NAME = 'NEXT_PUBLIC_CHAIN_INDEXERS'
+  const parse = (value: unknown) =>
+    parseChainIndexers(
+      NAME,
+      typeof value === 'string' ? value : JSON.stringify(value)
+    )
+
+  test('unset or empty is no overrides', () => {
+    expect(parseChainIndexers(NAME, undefined)).toEqual({})
+    expect(parseChainIndexers(NAME, '')).toEqual({})
+    expect(parseChainIndexers(NAME, '  ')).toEqual({})
+  })
+
+  test('parses mode and url, normalizing both', () => {
+    expect(
+      parse({
+        'cosmoshub-4': { mode: 'tx', url: 'https://indexer.example.org' },
+        'phoenix-1': {
+          mode: ' ALL ',
+          url: ' https://idx.example.org/terra// ',
+        },
+      })
+    ).toEqual({
+      'cosmoshub-4': { mode: 'tx', url: 'https://indexer.example.org' },
+      'phoenix-1': { mode: 'all', url: 'https://idx.example.org/terra' },
+    })
+  })
+
+  test.each([
+    ['invalid JSON', '{bad json'],
+    ['an array', '[]'],
+    ['a string', '"cosmoshub-4"'],
+    ['a non-object entry', { 'cosmoshub-4': 'https://indexer.example.org' }],
+    [
+      'an unknown key',
+      {
+        'cosmoshub-4': {
+          mode: 'tx',
+          url: 'https://indexer.example.org',
+          apiKey: 'secret',
+        },
+      },
+    ],
+    [
+      'a missing mode',
+      { 'cosmoshub-4': { url: 'https://indexer.example.org' } },
+    ],
+    ['a missing url', { 'cosmoshub-4': { mode: 'tx' } }],
+    [
+      'a non-string mode',
+      { 'cosmoshub-4': { mode: 1, url: 'https://indexer.example.org' } },
+    ],
+    [
+      'an unknown mode',
+      { 'cosmoshub-4': { mode: 'full', url: 'https://indexer.example.org' } },
+    ],
+    [
+      'the none mode',
+      { 'cosmoshub-4': { mode: 'none', url: 'https://indexer.example.org' } },
+    ],
+    ['a non-string url', { 'cosmoshub-4': { mode: 'tx', url: 5 } }],
+    [
+      'a url without a scheme',
+      { 'cosmoshub-4': { mode: 'tx', url: 'indexer.example.org' } },
+    ],
+    [
+      'a non-http url',
+      { 'cosmoshub-4': { mode: 'tx', url: 'wss://indexer.example.org' } },
+    ],
+  ])('throws for %s', (_, value) => {
+    expect(() => parse(value)).toThrow(EnvConfigError)
+    expect(() => parse(value)).toThrow(`Invalid ${NAME}`)
+  })
+
+  test('the none mode points at the disabled chains setting', () => {
+    expect(() =>
+      parse({
+        'cosmoshub-4': { mode: 'none', url: 'https://indexer.example.org' },
+      })
+    ).toThrow('NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS')
   })
 })

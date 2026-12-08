@@ -1,11 +1,7 @@
 import { QueryClient, queryOptions } from '@tanstack/react-query'
 
 import { DaoDaoIndexerAllStats, DaoDaoIndexerChainStats } from '@dao-dao/types'
-import {
-  INDEXER_DISABLED_CHAIN_IDS,
-  INDEXER_URL,
-  getSupportedChains,
-} from '@dao-dao/utils'
+import { getIndexerUrlForChainId, getSupportedChains } from '@dao-dao/utils'
 
 import { fetchPublicJson } from '../providers/http'
 
@@ -24,10 +20,10 @@ export const statsQueries = {
       retry: false,
       staleTime: (q) => (q.state.data === null ? 60_000 : 3_600_000),
       queryFn: async () => {
+        // Undefined when no indexer serves this chain on this deployment.
+        const indexerUrl = getIndexerUrlForChainId(options.chainId)
         if (
-          // The indexer is turned off on this deployment or for this chain.
-          !INDEXER_URL ||
-          INDEXER_DISABLED_CHAIN_IDS.includes(options.chainId) ||
+          !indexerUrl ||
           !getSupportedChains().some((c) => c.chainId === options.chainId) ||
           !metrics.includes(options.metric)
         )
@@ -42,7 +38,7 @@ export const statsQueries = {
         try {
           const value = await fetchPublicJson(
             'indexer-stats',
-            `${INDEXER_URL}/${encodeURIComponent(options.chainId)}/generic/_/stats/${options.metric}${params}`
+            `${indexerUrl}/generic/_/stats/${options.metric}${params}`
           )
           return typeof value === 'number' &&
             Number.isSafeInteger(value) &&

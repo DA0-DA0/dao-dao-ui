@@ -12,6 +12,7 @@ import {
   isEnvUrlSet,
   parseChainEndpoints,
   parseChainIdList,
+  parseChainIndexers,
   parseEnvList,
   parseEnvPort,
   parseEnvPositiveNumber,
@@ -132,8 +133,10 @@ export const IMAGE_PROXY_TEMPLATE = parseEnvTemplate(
   }
 )
 
-// Indexer. Undefined when set to `none`, which turns the indexer and the
-// websocket off for every chain so the app queries chains directly.
+// DAO DAO's indexer, addressed as `<INDEXER_URL>/<chainId>` for every chain
+// without its own entry in NEXT_PUBLIC_CHAIN_INDEXERS. Undefined when set to
+// `none`, which turns it off for those chains so the app queries them directly
+// (and turns the websocket off unless the operator runs their own; see below).
 export const INDEXER_URL = parseEnvUrl(
   'NEXT_PUBLIC_INDEXER_URL',
   process.env.NEXT_PUBLIC_INDEXER_URL,
@@ -142,22 +145,40 @@ export const INDEXER_URL = parseEnvUrl(
 // Chains whose indexer is turned off, so they are queried directly.
 export const INDEXER_DISABLED_CHAIN_IDS =
   parseChainIdList(process.env.NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS) ?? []
+// Per-chain indexers run by the operator, which turn a chain's indexer on with
+// the given mode and URL. Validated against the chain list in `chains.ts`.
+export const CHAIN_INDEXER_OVERRIDES = parseChainIndexers(
+  'NEXT_PUBLIC_CHAIN_INDEXERS',
+  process.env.NEXT_PUBLIC_CHAIN_INDEXERS
+)
 
-// WebSockets API (Pusher protocol). The host is undefined when set to `none`
-// or when the indexer is off.
+// WebSockets API (Pusher protocol). The host is undefined when set to `none`,
+// and when DAO DAO's indexer is off unless the operator set their own host and
+// runs their own indexer for at least one chain.
+const DEFAULT_WEB_SOCKET_PUSHER_HOST = 'ws.indexer.zone'
 const webSocketPusherHost =
   parseEnvString(process.env.NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST) ||
-  'ws.indexer.zone'
+  DEFAULT_WEB_SOCKET_PUSHER_HOST
 if (!isEnvDisabled(webSocketPusherHost) && webSocketPusherHost.includes('/')) {
   throw new EnvConfigError(
     'NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST',
     `"${webSocketPusherHost}" must be a host name without a scheme or path.`
   )
 }
-export const WEB_SOCKET_PUSHER_HOST: string | undefined =
-  !INDEXER_URL || isEnvDisabled(webSocketPusherHost)
-    ? undefined
-    : webSocketPusherHost
+// True when the operator set a websocket host other than DAO DAO's (and not
+// `none`), so it can serve the chains of the operator's own indexers.
+export const WEB_SOCKET_PUSHER_HOST_IS_CUSTOM =
+  !isEnvDisabled(webSocketPusherHost) &&
+  webSocketPusherHost !== DEFAULT_WEB_SOCKET_PUSHER_HOST
+export const WEB_SOCKET_PUSHER_HOST: string | undefined = isEnvDisabled(
+  webSocketPusherHost
+)
+  ? undefined
+  : INDEXER_URL ||
+      (WEB_SOCKET_PUSHER_HOST_IS_CUSTOM &&
+        Object.keys(CHAIN_INDEXER_OVERRIDES).length > 0)
+    ? webSocketPusherHost
+    : undefined
 export const WEB_SOCKET_PUSHER_APP_KEY =
   parseEnvString(process.env.NEXT_PUBLIC_WEB_SOCKET_PUSHER_APP_KEY) || 'daodao'
 export const WEB_SOCKET_PUSHER_PORT = parseEnvPort(

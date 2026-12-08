@@ -165,6 +165,9 @@ export const parseChainIdList = (raw?: string | null): string[] | undefined => {
  */
 export const parseEnvList = parseChainIdList
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v)
+
 export type ChainEndpointOverride = {
   rpc?: string
   rest?: string
@@ -190,9 +193,6 @@ export const parseChainEndpoints = (
   } catch {
     throw new EnvConfigError(name, 'the value is not valid JSON.')
   }
-
-  const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-    !!v && typeof v === 'object' && !Array.isArray(v)
 
   if (!isPlainObject(parsed)) {
     throw new EnvConfigError(
@@ -235,6 +235,105 @@ export const parseChainEndpoints = (
     }
 
     result[chainId] = override
+  }
+
+  return result
+}
+
+export type ChainIndexerOverride = {
+  /**
+   * Indexer mode for the chain. Same values as `SupportedChainIndexerMode`,
+   * which this file cannot import.
+   */
+  mode: 'tx' | 'all'
+  /**
+   * Base URL of the chain's indexer API, without the chain ID. The app requests
+   * `<url>/up` and `<url>/<type>/<address>/<formula>`.
+   */
+  url: string
+}
+
+const CHAIN_INDEXER_MODES = ['tx', 'all'] as const
+
+/**
+ * Parse per-chain indexers run by the operator from a JSON object keyed by
+ * chain ID, for example
+ * `{"cosmoshub-4":{"mode":"tx","url":"https://indexer.example.org"}}`. Both
+ * keys are required. Chain IDs are not validated here.
+ */
+export const parseChainIndexers = (
+  name: string,
+  raw?: string
+): Record<string, ChainIndexerOverride> => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return {}
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    throw new EnvConfigError(name, 'the value is not valid JSON.')
+  }
+
+  if (!isPlainObject(parsed)) {
+    throw new EnvConfigError(
+      name,
+      'expected a JSON object keyed by chain ID, for example {"cosmoshub-4":{"mode":"tx","url":"https://..."}}.'
+    )
+  }
+
+  const result: Record<string, ChainIndexerOverride> = {}
+  for (const [chainId, entry] of Object.entries(parsed)) {
+    if (!isPlainObject(entry)) {
+      throw new EnvConfigError(
+        name,
+        `the entry for "${chainId}" must be an object with "mode" and "url".`
+      )
+    }
+
+    const unknownKey = Object.keys(entry).find(
+      (key) => key !== 'mode' && key !== 'url'
+    )
+    if (unknownKey !== undefined) {
+      throw new EnvConfigError(
+        name,
+        `unknown key "${unknownKey}" for "${chainId}" (only "mode" and "url" are allowed).`
+      )
+    }
+
+    if (typeof entry.mode !== 'string') {
+      throw new EnvConfigError(
+        name,
+        `the entry for "${chainId}" must set "mode" to "tx" or "all".`
+      )
+    }
+    const mode = entry.mode.trim().toLowerCase()
+    if (mode === ENV_DISABLED) {
+      throw new EnvConfigError(
+        name,
+        `"none" is not a mode for "${chainId}"; list the chain in NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS to turn its indexer off.`
+      )
+    }
+    if (!(CHAIN_INDEXER_MODES as readonly string[]).includes(mode)) {
+      throw new EnvConfigError(
+        name,
+        `"${entry.mode}" is not a mode for "${chainId}" (use "tx" or "all").`
+      )
+    }
+
+    if (typeof entry.url !== 'string' || !parseHttpUrl(entry.url.trim())) {
+      throw new EnvConfigError(
+        name,
+        `the url for "${chainId}" must be an http(s) URL string.`
+      )
+    }
+
+    result[chainId] = {
+      mode: mode as ChainIndexerOverride['mode'],
+      url: removeTrailingSlashes(entry.url.trim()),
+    }
   }
 
   return result

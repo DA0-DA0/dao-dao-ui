@@ -36,11 +36,16 @@ import {
 import { getCosmWasmClientForChainId } from './client'
 import {
   CHAIN_ENDPOINTS,
+  CHAIN_INDEXER_OVERRIDES,
   CONFIGURED_CHAINS,
   ENABLED_CHAIN_IDS,
+  INDEXER_DISABLED_CHAIN_IDS,
+  INDEXER_URL,
   MAINNET,
   RPC_FALLBACK_ENDPOINTS,
   SUPPORTED_CHAINS,
+  WEB_SOCKET_PUSHER_HOST,
+  WEB_SOCKET_PUSHER_HOST_IS_CUSTOM,
   assets,
   chains,
   ibc,
@@ -738,6 +743,43 @@ export const chainIsIndexed = (
     (config) =>
       config.chainId === chainId && allowedIndexerModes.includes(config.indexer)
   )
+}
+
+/**
+ * Get the base URL of the indexer API that serves a chain on this deployment,
+ * without a trailing slash, or undefined when none does: the operator's own
+ * indexer from `NEXT_PUBLIC_CHAIN_INDEXERS`, else DAO DAO's indexer at
+ * `<INDEXER_URL>/<chainId>` unless it is turned off for the chain. This does
+ * not check the chain's indexer mode; use `chainIsIndexed` for that.
+ */
+export const getIndexerUrlForChainId = (
+  chainId: string
+): string | undefined => {
+  const override = CHAIN_INDEXER_OVERRIDES[chainId]
+  if (override) {
+    return override.url
+  }
+  if (!INDEXER_URL || INDEXER_DISABLED_CHAIN_IDS.includes(chainId)) {
+    return undefined
+  }
+  return `${INDEXER_URL}/${chainId}`
+}
+
+/**
+ * Whether live updates over the websocket can be relied on for a chain. False
+ * when the websocket is off. A chain served by the operator's own indexer only
+ * gets events from a websocket the operator runs, so it is true for such a
+ * chain only when `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST` is set to a host other
+ * than DAO DAO's.
+ */
+export const chainHasWebSocket = (chainId: string): boolean => {
+  if (!WEB_SOCKET_PUSHER_HOST) {
+    return false
+  }
+  if (CHAIN_INDEXER_OVERRIDES[chainId]) {
+    return WEB_SOCKET_PUSHER_HOST_IS_CUSTOM
+  }
+  return true
 }
 
 /**
