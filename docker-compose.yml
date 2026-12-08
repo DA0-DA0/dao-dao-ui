@@ -6,6 +6,7 @@ services:
       args:
         - BUILDPLATFORM
         - TARGETPLATFORM
+        - GIT_COMMIT_SHA
     image: ${SDA_IMAGE}
     platform: linux/amd64
   dapp:
@@ -15,5 +16,6 @@ services:
       args:
         - BUILDPLATFORM
         - TARGETPLATFORM
+        - GIT_COMMIT_SHA
     image: ${DAPP_IMAGE}
     platform: linux/amd64

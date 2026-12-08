@@ -380,22 +380,54 @@ To change a `NEXT_PUBLIC_*` value, edit `.env.local`, rebuild and restart. To
 change a server-side value (`UPLOAD_*`, `FILEBASE_*`), edit it and
 restart.
 
-**Docker.** The repository has `apps/dapp/Dockerfile` and
-`apps/sda/Dockerfile`, but they were not changed or rebuilt as part of the
-self-hosting work and are not a supported path yet: they copy an env file to
-the repository root, where Next.js does not read it. If you build your own
-image, follow the steps above inside it, put the env file at
-`apps/dapp/.env.local`, and pass the commit as a build argument because `.git`
-is excluded from the build context:
+### Docker
 
-```dockerfile
-ARG GIT_COMMIT_SHA
-ENV GIT_COMMIT_SHA=$GIT_COMMIT_SHA
-```
+`apps/dapp/Dockerfile` and `apps/sda/Dockerfile` build an image that runs the
+app with Node.js 22. CI builds both images and checks that they start and serve
+`/version.json` (the Docker workflow); it does not publish them. The build needs
+the same memory as above (about 16 GB).
 
-```bash
-docker build --build-arg GIT_COMMIT_SHA=$(git rev-parse HEAD) -f apps/dapp/Dockerfile .
-```
+1. Write the build settings (the `NEXT_PUBLIC_*` values from
+   [section 4](#4-write-the-environment-file)) to a file inside the repository,
+   for example `apps/dapp/.env.docker`. Do not name it `.env`, `.env.local` or
+   `.env.*.local`: the build context leaves those out (see `.dockerignore`) so
+   local development files never end up in an image. This file is copied into
+   the image, so keep secrets out of it.
+
+2. Build from the repository root:
+
+   ```bash
+   docker build -f apps/dapp/Dockerfile \
+     --build-arg ENV_FILE=apps/dapp/.env.docker \
+     --build-arg GIT_COMMIT_SHA=$(git rev-parse HEAD) \
+     -t dao-dao-dapp .
+   ```
+
+   For the SDA use `apps/sda/Dockerfile`.
+
+3. Put the server-side settings (`UPLOAD_*`, `FILEBASE_*`) in a file outside
+   the repository, for example `/etc/dao-dao/dapp.env`, and pass it when you
+   run the image:
+
+   ```bash
+   docker run -d --restart always -p 3000:3000 \
+     --env-file /etc/dao-dao/dapp.env dao-dao-dapp
+   ```
+
+   Variables passed to `docker run` take precedence over the image's env file.
+   Set `PORT` to listen on another port. Put the reverse proxy from step 8 in
+   front of it.
+
+Build arguments:
+
+| Argument             | Default                     | Meaning                                                                                                                                                                                       |
+| -------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ENV_FILE`           | `apps/<app>/.env.mainnet`   | Env file for the build, relative to the repository root. It becomes `apps/<app>/.env.production` in the image. The default holds DAO DAO's own settings for daodao.zone; always pass your own |
+| `GIT_COMMIT_SHA`     | empty                       | Commit shown in `/version.json` and the footer's source link. The build context has no `.git` folder, so without it the commit is `null`                                                      |
+| `BUILD_NODE_OPTIONS` | `--max-old-space-size=8192` | `NODE_OPTIONS` for the build only. The default suits a 16 GB machine                                                                                                                          |
+
+`docker-compose.yml` builds both images and passes `GIT_COMMIT_SHA` from your
+shell when it is set.
 
 ## 7. Verify the deployment
 

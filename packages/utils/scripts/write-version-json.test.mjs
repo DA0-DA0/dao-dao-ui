@@ -3,13 +3,16 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { parseEnv } from 'node:util'
 
 import { afterEach, describe, expect, test } from 'vitest'
 
 import {
   COMMIT_ENV_VARIABLES,
   DEFAULT_SOURCE_REPOSITORY_URL,
+  fallbackParseEnv,
   loadAppEnv,
+  parseEnvContent,
   resolveBuildMetadata,
   resolveRepositoryUrl,
   writeVersionJson,
@@ -138,6 +141,92 @@ describe('loadAppEnv', () => {
 
   test('works without env files', () => {
     expect(loadAppEnv(makeTempDir(), { A: '1' })).toEqual({ A: '1' })
+  })
+})
+
+// Node.js before 20.12 has no util.parseEnv. The script must still load, read
+// env files and never fail the build there (Docker images and hosts may run an
+// older Node.js than CI).
+describe('Node.js without util.parseEnv', () => {
+  const SAMPLE = [
+    '# comment',
+    'NEXT_PUBLIC_MAINNET=true',
+    'export EXPORTED=yes',
+    'SPACED = padded value  ',
+    'INLINE=value # trailing comment',
+    'EMPTY=',
+    `SINGLE='{"cosmoshub-4":{"rpc":"https://rpc.example.org"}}'`,
+    'DOUBLE="line1\\nline2"',
+    'BACKTICK=`it\'s "quoted"`',
+    'NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE=https://ipfs.io/ipfs/PATH',
+    'KEY_WITH_EQUALS=a=b=c',
+    'CRLF=windows\r',
+    '',
+  ].join('\n')
+
+  test('the fallback parser matches util.parseEnv', () => {
+    expect(fallbackParseEnv(SAMPLE)).toEqual(parseEnv(SAMPLE))
+  })
+
+  test.each(['dapp', 'sda'])(
+    'the fallback parser matches util.parseEnv on the %s env files',
+    (app) => {
+      for (const file of ['.env.mainnet', '.env.testnet', '.env.example']) {
+        const content = readFileSync(
+          fileURLToPath(
+            new URL(`../../../apps/${app}/${file}`, import.meta.url)
+          ),
+          'utf8'
+        )
+        expect(fallbackParseEnv(content)).toEqual(parseEnv(content))
+      }
+    }
+  )
+
+  test('parseEnvContent uses the fallback when util.parseEnv is missing', () => {
+    expect(parseEnvContent('A="1"\n', undefined)).toEqual({ A: '1' })
+  })
+
+  test('loadAppEnv reads env files without util.parseEnv', () => {
+    const dir = makeTempDir()
+    writeFileSync(join(dir, '.env.local'), 'GIT_COMMIT_SHA="abc"\n')
+    expect(loadAppEnv(dir, {}, undefined)).toEqual({ GIT_COMMIT_SHA: 'abc' })
+  })
+
+  test('the script does not import parseEnv by name', () => {
+    // A named import of a missing builtin export throws before any code runs.
+    const source = readFileSync(SCRIPT, 'utf8')
+    expect(source).not.toMatch(/import\s*\{[^}]*\}\s*from\s*'node:util'/)
+  })
+
+  test('the CLI writes the file when util.parseEnv is removed', () => {
+    const dir = makeTempDir()
+    const preload = join(dir, 'remove-parse-env.cjs')
+    writeFileSync(
+      preload,
+      "const util = require('node:util')\n" +
+        'delete util.parseEnv\n' +
+        "require('node:module').syncBuiltinESMExports()\n"
+    )
+    writeFileSync(
+      join(dir, '.env.local'),
+      'NEXT_PUBLIC_SOURCE_REPOSITORY_URL="https://github.com/example/fork"\n'
+    )
+    const outputPath = join(dir, 'version.json')
+    const env = { ...process.env, GIT_COMMIT_SHA: 'dockersha' }
+    COMMIT_ENV_VARIABLES.filter((name) => name !== 'GIT_COMMIT_SHA').forEach(
+      (name) => delete env[name]
+    )
+    execFileSync(
+      process.execPath,
+      ['--require', preload, SCRIPT, 'dapp', outputPath],
+      { cwd: dir, env }
+    )
+    expect(JSON.parse(readFileSync(outputPath, 'utf8'))).toMatchObject({
+      repository: 'https://github.com/example/fork',
+      commit: 'dockersha',
+      commitSource: 'GIT_COMMIT_SHA',
+    })
   })
 })
 
