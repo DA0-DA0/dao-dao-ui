@@ -42,7 +42,17 @@ import {
   SITE_IMAGE,
   SITE_TITLE,
   SITE_URL,
+  getPlausibleSettings,
 } from '@dao-dao/utils'
+
+const plausibleSettings = getPlausibleSettings({
+  // Same check as Sentry: the raw site URL, so previews of DAO DAO's own
+  // project keep reporting.
+  siteUrl: process.env.NEXT_PUBLIC_SITE_URL,
+  domain: PLAUSIBLE_DOMAIN,
+  disabled: PLAUSIBLE_DISABLED,
+  defaultDomain: 'dao.daodao.zone',
+})
 
 const InnerApp = ({
   Component,
@@ -87,10 +97,10 @@ const InnerApp = ({
 
   return (
     <PlausibleProvider
-      domain={PLAUSIBLE_DOMAIN || 'dao.daodao.zone'}
-      // Only force analytics off when turned off. Otherwise next-plausible only
-      // loads the script in production.
-      enabled={PLAUSIBLE_DISABLED ? false : undefined}
+      domain={plausibleSettings.domain}
+      // Forced off on other deployments without their own domain and when set
+      // to none. Otherwise next-plausible only loads the script in production.
+      enabled={plausibleSettings.enabled}
       scriptProps={{
         src: PLAUSIBLE_SCRIPT_SRC,
         // @ts-ignore
