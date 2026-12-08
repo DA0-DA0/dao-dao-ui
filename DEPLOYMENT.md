@@ -91,6 +91,8 @@ then the chain registry, as it does today.
 | Websocket                      | Live updates of proposals and votes, from the indexer's websocket server                                                                                                     | No                          | DAO DAO's websocket while the indexer is on                                       | Your decision                               | `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST`, `_APP_KEY`, `_PORT`                                       |
 | IPFS gateway                   | Loads `ipfs://` images and metadata                                                                                                                                          | Recommended                 | `https://ipfs.daodao.zone/ipfs/PATH`                                              | [3.2](#32-upload-storage)                   | `NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE`                                                             |
 | Per-file upload limit          | Largest upload in megabytes                                                                                                                                                  | No                          | `3`                                                                               | Your decision (stay under 4 on Vercel)      | `NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB`                                                           |
+| Upload login                   | Require a wallet login (a profile service token) for every upload                                                                                                            | Yes, if uploads are on      | Anyone who can reach the site can upload                                          | [3.2](#protect-your-uploads)                | `UPLOAD_AUTH`                                                                                   |
+| Upload rate limits             | Most uploads per window per IP address and profile, and overall                                                                                                              | Yes, if uploads are on      | No limit                                                                          | [3.2](#protect-your-uploads)                | `UPLOAD_RATE_LIMIT_*`                                                                           |
 | Image proxy                    | Proxies non-IPFS images                                                                                                                                                      | No                          | `https://img-proxy.daodao.zone/?url=URL`                                          | Your decision; `none` loads images directly | `NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE`                                                              |
 | Fallback link for other chains | Where the "chain not supported" page sends users                                                                                                                             | No                          | `https://daodao.zone` (mainnet) or `https://testnet.daodao.zone`                  | Your decision; `none` hides the link        | `NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL`                                                    |
 | Analytics                      | Plausible domain, or `none`                                                                                                                                                  | Yes                         | Reports into DAO DAO's analytics as `daodao.zone`                                 | https://plausible.io                        | `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`, `NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC`, `NEXT_PUBLIC_PLAUSIBLE_API` |
@@ -199,6 +201,85 @@ of your own Kubo node behind HTTPS. The value is either a template containing
 `PATH` (`https://gateway.example.org/ipfs/PATH`) or a gateway URL
 (`https://gateway.example.org`), which becomes `https://gateway.example.org/ipfs/PATH`.
 
+#### Protect your uploads
+
+Without protection, anyone who can reach your site can store files in your
+storage account through `/api/upload*`. Two server-side settings, both off
+when unset, guard the four upload routes. Turn on both: a wallet costs nothing
+to create, so the login identifies and slows an abuser, and the rate limits
+bound the damage.
+
+**Require a wallet login (`UPLOAD_AUTH=pfpk`).** Every upload must carry a
+profile service token issued for your site's hostname (from
+`NEXT_PUBLIC_SITE_URL`). The server checks it with the profile service's
+`/auth` route. For users:
+
+- a connected wallet that logged in to its profile in the last two weeks
+  uploads as before, with no prompt;
+- otherwise the first upload asks the wallet to sign the free, off-chain
+  "DAO DAO Profile | Login" message once, which lasts two weeks;
+- with no wallet connected, uploads are refused with "Log in to continue.";
+- the token creator's automatic metadata upload never prompts; without a login
+  the token is created without image metadata.
+
+It requires the profile service (`NEXT_PUBLIC_PFPK_API_BASE` not `none`) and a
+URL in `NEXT_PUBLIC_SITE_URL`; otherwise uploads are turned off with an error in
+the server log. Uploads answer 503 while the profile service cannot be reached.
+Login checks are cached for 5 minutes, so a token invalidated in the profile
+settings keeps working for uploads for up to 5 minutes.
+
+**Rate limits.** `UPLOAD_RATE_LIMIT_MAX` is the most upload requests per window
+from one IP address and, with `UPLOAD_AUTH`, from one profile.
+`UPLOAD_RATE_LIMIT_GLOBAL_MAX` is the most from everyone together.
+`UPLOAD_RATE_LIMIT_WINDOW_SECONDS` sets the window (default 600, at most 86400).
+Each window starts at its first request, and IPv6 addresses count per /64.
+Refused requests answer 429 with a `Retry-After` header and do not use the
+overall budget. When the overall limit is reached, uploads stop for everyone
+until the window ends.
+
+```bash
+UPLOAD_AUTH=pfpk
+UPLOAD_RATE_LIMIT_MAX=30
+UPLOAD_RATE_LIMIT_GLOBAL_MAX=2000
+```
+
+The counters live in the memory of the server process. They are exact on one
+Node.js server, and reset when it restarts. On Vercel each function instance
+counts separately, so a client that reaches several instances gets several
+budgets. For a hard limit add one at the platform or proxy as well:
+
+- **Vercel**: in the project, open Firewall, Configure, New Rule: Request Path
+  starts with `/api/upload`, action Rate Limit, fixed window, keyed by IP
+  address. Rate limit rules are available on every plan, with one rule per
+  project on Hobby; see
+  https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting for current
+  limits and pricing.
+- **nginx**: next to the `location /` of the
+  [section 6](#6-deploy-on-a-nodejs-host) example:
+
+  ```nginx
+  # In the http block:
+  limit_req_zone $binary_remote_addr zone=uploads:10m rate=30r/m;
+
+  # In the server block:
+  location /api/upload {
+    limit_req zone=uploads burst=10 nodelay;
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+  }
+  ```
+
+**Client address (`UPLOAD_RATE_LIMIT_IP_HEADER`).** The limits need the real
+client address. On Vercel, `x-forwarded-for` is used automatically. Behind one
+proxy that sets a forwarding header (the nginx example in section 6 sets
+`X-Forwarded-For`), set the header's name; the last address in it is used,
+because that is the one your proxy wrote. Behind Cloudflare, use
+`cf-connecting-ip` only if your server accepts traffic from Cloudflare alone.
+With no proxy, leave it unset so the connection's address is used: a client can
+put any value in a forwarding header your proxy does not overwrite.
+
 ### 3.3 Web3Auth (optional)
 
 Web3Auth offers Google, Apple, Discord and Twitter login. Leave
@@ -290,6 +371,10 @@ Notes:
   wallets on previews.
 - Vercel rejects request bodies over 4.5 MB, so keep
   `NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB` at 4 or below.
+- Server-side variables (`UPLOAD_*`, `FILEBASE_*`) are read at run time, but
+  Vercel applies changed variables only to new deployments, so redeploy after
+  changing them. The upload rate limits use `x-forwarded-for` automatically on
+  Vercel.
 - Vercel provides `VERCEL_GIT_COMMIT_SHA` during the build, so `/version.json`
   shows the deployed commit with no extra setting.
 - CI builds the app with `NODE_OPTIONS=--max-old-space-size=8192` on a 16 GB
@@ -401,20 +486,22 @@ docker build --build-arg GIT_COMMIT_SHA=$(git rev-parse HEAD) -f apps/dapp/Docke
 
 Check each line after every deploy. Use testnet where a step spends funds.
 
-| Check                      | How                                                                                                                                                                                                       | Expected                                                                                                      |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| Build metadata             | Open `https://<domain>/version.json`                                                                                                                                                                      | `commit` is the commit you deployed, `repository` is your source repository and `buildTime` is the build time |
-| Source link                | Click "Source code (<short commit>)" in the navigation footer                                                                                                                                             | Opens your repository at the deployed commit                                                                  |
-| Home page                  | Open `https://<domain>/`                                                                                                                                                                                  | Loads, and the chain picker lists only your chains                                                            |
-| Chain home                 | Open `https://<domain>/<chain name>` for each served chain (for example `/cosmos`, from the [supported chain table](#supported-chains))                                                                   | Loads the chain's governance and DAOs                                                                         |
-| A DAO on each served chain | Open `https://<domain>/dao/<DAO address>`                                                                                                                                                                 | DAO page loads with its treasury and proposals                                                                |
-| Filtered-out chain         | Only with an allowlist: open a DAO on a chain you did not list, for example this Juno DAO when Juno is not served: `https://<domain>/dao/juno10h0hc64jv006rr8qy0zhlu4jsxct8qwa0vtaleayh0ujz0zynf2s2r7v8q` | "Chain not supported" page, with a link to the fallback URL unless it is `none`                               |
-| Desktop wallet             | Connect Keplr or Leap from the browser extension                                                                                                                                                          | Connects and shows your address                                                                               |
-| Mobile wallet              | Choose a mobile wallet and scan the WalletConnect QR code                                                                                                                                                 | Connects. A failure here usually means the domain is not allowed in your WalletConnect project                |
-| Upload status              | Open `https://<domain>/api/uploadStatus`                                                                                                                                                                  | `{"enabled":true}`, or `false` if you chose `none`                                                            |
-| Upload                     | Create a DAO draft and upload an image                                                                                                                                                                    | Upload succeeds and the image loads through your gateway                                                      |
-| Propose, vote, execute     | On a test DAO, create a proposal, vote, and execute it after it passes                                                                                                                                    | Each transaction succeeds and the page updates                                                                |
-| Optional services          | Check each service you kept or self-hosted (profile name, following a DAO, notifications)                                                                                                                 | Works; services you turned off do not appear                                                                  |
+| Check                      | How                                                                                                                                                                                                                                                    | Expected                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Build metadata             | Open `https://<domain>/version.json`                                                                                                                                                                                                                   | `commit` is the commit you deployed, `repository` is your source repository and `buildTime` is the build time                                   |
+| Source link                | Click "Source code (<short commit>)" in the navigation footer                                                                                                                                                                                          | Opens your repository at the deployed commit                                                                                                    |
+| Home page                  | Open `https://<domain>/`                                                                                                                                                                                                                               | Loads, and the chain picker lists only your chains                                                                                              |
+| Chain home                 | Open `https://<domain>/<chain name>` for each served chain (for example `/cosmos`, from the [supported chain table](#supported-chains))                                                                                                                | Loads the chain's governance and DAOs                                                                                                           |
+| A DAO on each served chain | Open `https://<domain>/dao/<DAO address>`                                                                                                                                                                                                              | DAO page loads with its treasury and proposals                                                                                                  |
+| Filtered-out chain         | Only with an allowlist: open a DAO on a chain you did not list, for example this Juno DAO when Juno is not served: `https://<domain>/dao/juno10h0hc64jv006rr8qy0zhlu4jsxct8qwa0vtaleayh0ujz0zynf2s2r7v8q`                                              | "Chain not supported" page, with a link to the fallback URL unless it is `none`                                                                 |
+| Desktop wallet             | Connect Keplr or Leap from the browser extension                                                                                                                                                                                                       | Connects and shows your address                                                                                                                 |
+| Mobile wallet              | Choose a mobile wallet and scan the WalletConnect QR code                                                                                                                                                                                              | Connects. A failure here usually means the domain is not allowed in your WalletConnect project                                                  |
+| Upload status              | Open `https://<domain>/api/uploadStatus`                                                                                                                                                                                                               | `{"enabled":true}`, or `false` if you chose `none`. With `UPLOAD_AUTH=pfpk` it also shows `"auth":{"type":"pfpk","audience":"<your hostname>"}` |
+| Upload                     | Create a DAO draft and upload an image                                                                                                                                                                                                                 | Upload succeeds and the image loads through your gateway                                                                                        |
+| Upload login               | Only with `UPLOAD_AUTH=pfpk`: upload an image with no wallet connected, then connect a wallet and upload again                                                                                                                                         | Refused with "Log in to continue."; with the wallet, at most one login signature, then the upload succeeds                                      |
+| Upload rate limit          | Only with `UPLOAD_RATE_LIMIT_MAX`: run `curl -X POST -H 'Content-Type: application/json' -d '{}' https://<domain>/api/uploadJson` one more time than the limit. With `UPLOAD_AUTH` on these requests store nothing; without it each stores a tiny file | The requests under the limit answer 401 (or 200 without `UPLOAD_AUTH`); the next answers 429 with a `Retry-After` header                        |
+| Propose, vote, execute     | On a test DAO, create a proposal, vote, and execute it after it passes                                                                                                                                                                                 | Each transaction succeeds and the page updates                                                                                                  |
+| Optional services          | Check each service you kept or self-hosted (profile name, following a DAO, notifications)                                                                                                                                                              | Works; services you turned off do not appear                                                                                                    |
 
 ## 8. Operate it
 
@@ -429,11 +516,12 @@ Check each line after every deploy. Use testnet where a step spends funds.
   actually run.
 - **Security fixes.** Watch the repository's releases and security advisories,
   and redeploy promptly when a fix lands.
-- **Upload abuse.** The upload routes have no authentication or rate limiting:
-  anyone who can reach your site can store files in your storage account. Rate
-  limit `/api/upload*` at your proxy or CDN, set a quota or spending limit with
-  your storage provider, and watch usage. Set `UPLOAD_PROVIDER=none` to stop
-  uploads immediately.
+- **Upload abuse.** Unless you protect them, anyone who can reach your site
+  can store files in your storage account through the upload routes. Turn on
+  the wallet login and rate limits ([Protect your uploads](#protect-your-uploads)),
+  add a platform or proxy rate limit for a hard cap, set a quota or spending
+  limit with your storage provider, and watch usage. Set
+  `UPLOAD_PROVIDER=none` to stop uploads immediately.
 - **Node capacity.** Watch your RPC and REST nodes' error rates. Rate limiting
   shows up as slow or empty DAO pages.
 - **Help.** Ask in the DAO DAO Discord (https://discord.daodao.zone) or open an
@@ -548,21 +636,21 @@ DAOs you serve keep working with their cross-chain accounts on other chains.
 
 ### External services the app calls
 
-| Service                                                                                      | Run by           | Used for                                 | Configurable                            |
-| -------------------------------------------------------------------------------------------- | ---------------- | ---------------------------------------- | --------------------------------------- |
-| Indexer and websocket (`indexer.daodao.zone`, `ws.indexer.zone`)                             | DAO DAO          | Indexed chains, home stats, live updates | Yes                                     |
-| IPFS gateway (`ipfs.daodao.zone`)                                                            | DAO DAO          | IPFS content                             | Yes                                     |
-| Image proxy (`img-proxy.daodao.zone`)                                                        | DAO DAO          | Non-IPFS images                          | Yes                                     |
-| Profiles, key-value storage, inbox, Discord notifier, retroactive compensation               | DAO DAO          | Optional features                        | Yes                                     |
-| Search (`search.indexer.zone`)                                                               | DAO DAO          | Search                                   | Yes                                     |
-| Analytics (`vis.daodao.zone`)                                                                | DAO DAO          | Analytics                                | Yes                                     |
-| RPC and REST nodes (Polkachu, publicnode and others), `cosmos.directory`, the chain registry | Public providers | Chain data                               | Preferred endpoints, yes; fallbacks, no |
-| Skip API (`api.skip.build`)                                                                  | Skip             | Token prices and routes                  | No                                      |
-| Osmosis, Astroport and White Whale price APIs                                                | Those projects   | Token prices                             | No                                      |
-| Stargaze GraphQL API                                                                         | Stargaze         | NFTs and names                           | Yes                                     |
-| WalletConnect relay (`relay.walletconnect.org`)                                              | Reown            | Mobile wallets                           | Project ID only                         |
-| Web3Auth                                                                                     | Web3Auth         | Social login                             | Yes                                     |
-| Average color (`fac.withoutdoing.com`)                                                       | third party      | DAO accent colors                        | Yes                                     |
+| Service                                                                                      | Run by           | Used for                                                                                                                    | Configurable                            |
+| -------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| Indexer and websocket (`indexer.daodao.zone`, `ws.indexer.zone`)                             | DAO DAO          | Indexed chains, home stats, live updates                                                                                    | Yes                                     |
+| IPFS gateway (`ipfs.daodao.zone`)                                                            | DAO DAO          | IPFS content                                                                                                                | Yes                                     |
+| Image proxy (`img-proxy.daodao.zone`)                                                        | DAO DAO          | Non-IPFS images                                                                                                             | Yes                                     |
+| Profiles, key-value storage, inbox, Discord notifier, retroactive compensation               | DAO DAO          | Optional features. The server also calls the profile service's `/auth` route to check upload logins when `UPLOAD_AUTH=pfpk` | Yes                                     |
+| Search (`search.indexer.zone`)                                                               | DAO DAO          | Search                                                                                                                      | Yes                                     |
+| Analytics (`vis.daodao.zone`)                                                                | DAO DAO          | Analytics                                                                                                                   | Yes                                     |
+| RPC and REST nodes (Polkachu, publicnode and others), `cosmos.directory`, the chain registry | Public providers | Chain data                                                                                                                  | Preferred endpoints, yes; fallbacks, no |
+| Skip API (`api.skip.build`)                                                                  | Skip             | Token prices and routes                                                                                                     | No                                      |
+| Osmosis, Astroport and White Whale price APIs                                                | Those projects   | Token prices                                                                                                                | No                                      |
+| Stargaze GraphQL API                                                                         | Stargaze         | NFTs and names                                                                                                              | Yes                                     |
+| WalletConnect relay (`relay.walletconnect.org`)                                              | Reown            | Mobile wallets                                                                                                              | Project ID only                         |
+| Web3Auth                                                                                     | Web3Auth         | Social login                                                                                                                | Yes                                     |
+| Average color (`fac.withoutdoing.com`)                                                       | third party      | DAO accent colors                                                                                                           | Yes                                     |
 
 ### SDA differences
 
