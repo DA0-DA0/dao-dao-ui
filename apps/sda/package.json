@@ -4,10 +4,11 @@
   "license": "AGPL-3.0-only",
   "scripts": {
     "analyze": "ANALYZE=true next build",
-    "prebuild": "npm run copy:i18n && cd ../../packages/state && npm run build:gql",
+    "prebuild": "npm run build:version && npm run copy:i18n && cd ../../packages/state && npm run build:gql",
     "build": "next build --debug",
+    "build:version": "node ../../packages/utils/scripts/write-version-json.mjs sda public/version.json",
     "copy:i18n": "cp -r ../../packages/i18n/locales public/locales",
-    "predev": "npm run copy:i18n",
+    "predev": "npm run build:version && npm run copy:i18n",
     "dev": "next dev",
     "format": "eslint . --fix",
     "lint": "eslint .",
