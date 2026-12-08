@@ -1,6 +1,24 @@
 // Constants derived from environment variables.
+//
+// Every NEXT_PUBLIC_* variable must be read with a literal
+// `process.env.NEXT_PUBLIC_NAME` expression so Next.js inlines it in the browser
+// bundle. See DEPLOYMENT.md for what each setting does.
 
 import { isValidUrl } from '../isValidUrl'
+import {
+  EnvConfigError,
+  isEnvDisabled,
+  isEnvSet,
+  parseChainEndpoints,
+  parseChainIdList,
+  parseEnvList,
+  parseEnvPort,
+  parseEnvPositiveNumber,
+  parseEnvString,
+  parseEnvTemplate,
+  parseEnvUrl,
+  parseIpfsGatewayTemplate,
+} from './envParsers'
 
 export const VERCEL_ENV = process.env.NEXT_PUBLIC_VERCEL_ENV
 
@@ -28,6 +46,187 @@ export const NEUTRON_SECURITY_SUBDAO = MAINNET
 // https://dashboard.web3auth.io
 export const WEB3AUTH_CLIENT_ID = process.env
   .NEXT_PUBLIC_WEB3AUTH_CLIENT_ID as string
+// Email and social logins are only offered when a client ID is set.
+export const WEB3AUTH_ENABLED = isEnvSet(WEB3AUTH_CLIENT_ID)
+
+/**
+ * Web3Auth networks accepted by the bundled Web3Auth SDK. New Web3Auth projects
+ * are created on a Sapphire network.
+ */
+export const WEB3AUTH_NETWORKS = [
+  'mainnet',
+  'testnet',
+  'cyan',
+  'aqua',
+  'celeste',
+  'sapphire_devnet',
+  'sapphire_mainnet',
+] as const
+export type Web3AuthNetwork = (typeof WEB3AUTH_NETWORKS)[number]
+
+const parseWeb3AuthNetwork = (raw: string | undefined): Web3AuthNetwork => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return MAINNET ? 'cyan' : 'testnet'
+  }
+  if (!(WEB3AUTH_NETWORKS as readonly string[]).includes(value)) {
+    throw new EnvConfigError(
+      'NEXT_PUBLIC_WEB3AUTH_NETWORK',
+      `"${value}" is not one of ${WEB3AUTH_NETWORKS.join(', ')}.`
+    )
+  }
+  return value as Web3AuthNetwork
+}
+// The Web3Auth network of the project that owns the client ID.
+export const WEB3AUTH_NETWORK = parseWeb3AuthNetwork(
+  process.env.NEXT_PUBLIC_WEB3AUTH_NETWORK
+)
+
+// WalletConnect (Reown) project ID (https://dashboard.reown.com). The default
+// is DAO DAO's project, which only allows DAO DAO's domains, so every other
+// deployment must set its own.
+export const WALLETCONNECT_PROJECT_ID =
+  parseEnvString(process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID) ||
+  '2021db728d55be8401efaf25f4e534cd'
+
+// Origins allowed to embed the app in an iframe and use its wallet connection.
+// SITE_URL is always added by the wallet provider.
+export const ALLOWED_IFRAME_PARENT_ORIGINS = (
+  parseEnvList(process.env.NEXT_PUBLIC_ALLOWED_IFRAME_PARENT_ORIGINS) ?? [
+    'https://daodao.zone',
+    'https://dao.daodao.zone',
+    'https://app.osmosis.zone',
+    'http://localhost:3000',
+  ]
+).map((origin) => {
+  if (!isValidUrl(origin, ['http:', 'https:'])) {
+    throw new EnvConfigError(
+      'NEXT_PUBLIC_ALLOWED_IFRAME_PARENT_ORIGINS',
+      `"${origin}" is not an http(s) origin.`
+    )
+  }
+  return new URL(origin).origin
+})
+
+// IPFS gateway used to load `ipfs://` content. `PATH` is replaced with the CID
+// and path.
+export const IPFS_GATEWAY_TEMPLATE = parseIpfsGatewayTemplate(
+  'NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE',
+  process.env.NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE,
+  'https://ipfs.daodao.zone/ipfs/PATH'
+)
+export const IPFS_GATEWAY_HOSTNAME = new URL(
+  IPFS_GATEWAY_TEMPLATE.replace('PATH', '')
+).hostname
+
+// Image proxy used for non-IPFS images. `URL` is replaced with the URL-encoded
+// image address. Undefined when set to `none`, in which case images load
+// directly.
+export const IMAGE_PROXY_TEMPLATE = parseEnvTemplate(
+  'NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE',
+  process.env.NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE,
+  {
+    default: 'https://img-proxy.daodao.zone/?url=URL',
+    placeholder: 'URL',
+  }
+)
+
+// Indexer. Undefined when set to `none`, which turns the indexer and the
+// websocket off for every chain so the app queries chains directly.
+export const INDEXER_URL = parseEnvUrl(
+  'NEXT_PUBLIC_INDEXER_URL',
+  process.env.NEXT_PUBLIC_INDEXER_URL,
+  { default: 'https://indexer.daodao.zone' }
+)
+// Chains whose indexer is turned off, so they are queried directly.
+export const INDEXER_DISABLED_CHAIN_IDS =
+  parseChainIdList(process.env.NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS) ?? []
+
+// WebSockets API (Pusher protocol). The host is undefined when set to `none`
+// or when the indexer is off.
+const webSocketPusherHost =
+  parseEnvString(process.env.NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST) ||
+  'ws.indexer.zone'
+if (!isEnvDisabled(webSocketPusherHost) && webSocketPusherHost.includes('/')) {
+  throw new EnvConfigError(
+    'NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST',
+    `"${webSocketPusherHost}" must be a host name without a scheme or path.`
+  )
+}
+export const WEB_SOCKET_PUSHER_HOST: string | undefined =
+  !INDEXER_URL || isEnvDisabled(webSocketPusherHost)
+    ? undefined
+    : webSocketPusherHost
+export const WEB_SOCKET_PUSHER_APP_KEY =
+  parseEnvString(process.env.NEXT_PUBLIC_WEB_SOCKET_PUSHER_APP_KEY) || 'daodao'
+export const WEB_SOCKET_PUSHER_PORT = parseEnvPort(
+  'NEXT_PUBLIC_WEB_SOCKET_PUSHER_PORT',
+  process.env.NEXT_PUBLIC_WEB_SOCKET_PUSHER_PORT,
+  443
+)
+
+// Chain allowlist. When set, the deployment only lists, routes to and offers
+// creation on these chains. Validated against the chain list in `chains.ts`.
+export const SUPPORTED_CHAIN_ID_ALLOWLIST = parseChainIdList(
+  process.env.NEXT_PUBLIC_SUPPORTED_CHAIN_IDS
+)
+// Where the not-supported page links to for chains outside the allowlist.
+// Undefined when set to `none`.
+export const UNSUPPORTED_CHAIN_FALLBACK_URL = parseEnvUrl(
+  'NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL',
+  process.env.NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL,
+  { default: MAINNET ? 'https://daodao.zone' : 'https://testnet.daodao.zone' }
+)
+
+// Per-chain RPC/REST overrides, merged over the defaults in `chains.ts`.
+export const CHAIN_ENDPOINT_OVERRIDES = parseChainEndpoints(
+  'NEXT_PUBLIC_CHAIN_ENDPOINTS',
+  process.env.NEXT_PUBLIC_CHAIN_ENDPOINTS
+)
+
+// Per-file upload limit in megabytes, used by the upload routes and by the
+// browser's image compression.
+export const UPLOAD_MAX_FILE_SIZE_MB = parseEnvPositiveNumber(
+  'NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB',
+  process.env.NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB,
+  3
+)
+
+// Parse a URL setting that cannot be turned off.
+const parseRequiredEnvUrl = (
+  name: string,
+  raw: string | undefined,
+  defaultValue: string
+): string => {
+  if (isEnvDisabled(raw)) {
+    throw new EnvConfigError(name, 'this setting cannot be turned off.')
+  }
+  return parseEnvUrl(name, raw, { default: defaultValue }) ?? defaultValue
+}
+
+// Plausible analytics. Each app supplies its own default domain; `none` turns
+// analytics off.
+export const PLAUSIBLE_DOMAIN = parseEnvString(
+  process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN
+)
+export const PLAUSIBLE_DISABLED = isEnvDisabled(PLAUSIBLE_DOMAIN)
+export const PLAUSIBLE_SCRIPT_SRC = parseRequiredEnvUrl(
+  'NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC',
+  process.env.NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC,
+  'https://vis.daodao.zone/dao/dao.js'
+)
+export const PLAUSIBLE_API = parseRequiredEnvUrl(
+  'NEXT_PUBLIC_PLAUSIBLE_API',
+  process.env.NEXT_PUBLIC_PLAUSIBLE_API,
+  'https://vis.daodao.zone/dao/event'
+)
+
+// The DAO DAO app the SDA links to.
+export const DAPP_URL = parseRequiredEnvUrl(
+  'NEXT_PUBLIC_DAPP_URL',
+  process.env.NEXT_PUBLIC_DAPP_URL,
+  MAINNET ? 'https://daodao.zone' : 'https://testnet.daodao.zone'
+)
 
 export const CI = process.env.CI === 'true'
 

@@ -1,0 +1,295 @@
+// Pure helpers that parse deployment settings from environment variables.
+//
+// Conventions shared by every setting (see DEPLOYMENT.md):
+// - Unset or empty means "use the default".
+// - The single value `none` (case-insensitive) turns a setting off, where the
+//   setting can be turned off.
+// - Invalid values throw an `EnvConfigError` naming the variable, so a
+//   misconfigured deployment fails to build instead of silently misbehaving.
+//
+// This file must not import sibling constants so it can be loaded first and
+// tested in isolation.
+
+export const ENV_DISABLED = 'none'
+
+export class EnvConfigError extends Error {
+  constructor(name: string, reason: string) {
+    super(`Invalid ${name}: ${reason}`)
+    this.name = 'EnvConfigError'
+  }
+}
+
+/**
+ * Trim a raw environment value. Empty values become undefined.
+ */
+export const parseEnvString = (raw?: string | null): string | undefined => {
+  const value = raw?.trim()
+  return value ? value : undefined
+}
+
+/**
+ * Whether a raw environment value is the `none` keyword.
+ */
+export const isEnvDisabled = (raw?: string | null): boolean =>
+  parseEnvString(raw)?.toLowerCase() === ENV_DISABLED
+
+const removeTrailingSlashes = (value: string) => value.replace(/\/+$/, '')
+
+const parseHttpUrl = (value: string): URL | undefined => {
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? url
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Parse an http(s) URL. Unset or empty returns the default, `none` returns
+ * undefined, and trailing slashes are removed.
+ */
+export const parseEnvUrl = (
+  name: string,
+  raw: string | undefined,
+  { default: defaultValue }: { default?: string } = {}
+): string | undefined => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return defaultValue
+  }
+  if (isEnvDisabled(value)) {
+    return undefined
+  }
+  if (!parseHttpUrl(value)) {
+    throw new EnvConfigError(name, `"${value}" is not an http(s) URL.`)
+  }
+  return removeTrailingSlashes(value)
+}
+
+/**
+ * Parse an IPFS gateway template. The value is either a URL containing `PATH`
+ * in its path (for example `https://gateway.example.com/ipfs/PATH`) or a
+ * gateway base URL (`https://gateway.example.com` or
+ * `https://gateway.example.com/ipfs`), which is turned into a template. The
+ * gateway cannot be turned off.
+ */
+export const parseIpfsGatewayTemplate = (
+  name: string,
+  raw: string | undefined,
+  defaultTemplate: string
+): string => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return defaultTemplate
+  }
+  if (isEnvDisabled(value)) {
+    throw new EnvConfigError(name, 'the IPFS gateway cannot be turned off.')
+  }
+
+  if (value.includes('PATH')) {
+    const url = parseHttpUrl(value)
+    if (!url) {
+      throw new EnvConfigError(name, `"${value}" is not an http(s) URL.`)
+    }
+    if (url.host.includes('PATH') || !url.pathname.includes('PATH')) {
+      throw new EnvConfigError(
+        name,
+        'the PATH placeholder must be in the URL path, not the host.'
+      )
+    }
+    return value
+  }
+
+  if (!parseHttpUrl(value)) {
+    throw new EnvConfigError(
+      name,
+      `"${value}" is neither a URL containing PATH nor an http(s) gateway URL.`
+    )
+  }
+  const base = removeTrailingSlashes(value)
+  return base.endsWith('/ipfs') ? `${base}/PATH` : `${base}/ipfs/PATH`
+}
+
+/**
+ * Parse an http(s) URL template that must contain a placeholder. Unset or
+ * empty returns the default, and `none` returns undefined.
+ */
+export const parseEnvTemplate = (
+  name: string,
+  raw: string | undefined,
+  {
+    default: defaultValue,
+    placeholder,
+  }: { default: string; placeholder: string }
+): string | undefined => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return defaultValue
+  }
+  if (isEnvDisabled(value)) {
+    return undefined
+  }
+  if (!parseHttpUrl(value)) {
+    throw new EnvConfigError(name, `"${value}" is not an http(s) URL.`)
+  }
+  if (!value.includes(placeholder)) {
+    throw new EnvConfigError(
+      name,
+      `"${value}" does not contain the ${placeholder} placeholder.`
+    )
+  }
+  return value
+}
+
+/**
+ * Parse a list of chain IDs separated by commas and/or whitespace. Returns
+ * undefined when the list is unset or empty.
+ */
+export const parseChainIdList = (raw?: string | null): string[] | undefined => {
+  const ids = Array.from(
+    new Set(
+      (raw ?? '')
+        .split(/[\s,]+/)
+        .map((id) => id.trim())
+        .filter(Boolean)
+    )
+  )
+  return ids.length ? ids : undefined
+}
+
+/**
+ * Parse a list of strings separated by commas and/or whitespace. Returns
+ * undefined when the list is unset or empty.
+ */
+export const parseEnvList = parseChainIdList
+
+export type ChainEndpointOverride = {
+  rpc?: string
+  rest?: string
+}
+
+/**
+ * Parse per-chain RPC/REST overrides from a JSON object keyed by chain ID, for
+ * example `{"cosmoshub-4":{"rpc":"https://...","rest":"https://..."}}`. Chain
+ * IDs are not validated here.
+ */
+export const parseChainEndpoints = (
+  name: string,
+  raw?: string
+): Record<string, ChainEndpointOverride> => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return {}
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    throw new EnvConfigError(name, 'the value is not valid JSON.')
+  }
+
+  const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+    !!v && typeof v === 'object' && !Array.isArray(v)
+
+  if (!isPlainObject(parsed)) {
+    throw new EnvConfigError(
+      name,
+      'expected a JSON object keyed by chain ID, for example {"cosmoshub-4":{"rpc":"https://...","rest":"https://..."}}.'
+    )
+  }
+
+  const result: Record<string, ChainEndpointOverride> = {}
+  for (const [chainId, entry] of Object.entries(parsed)) {
+    if (!isPlainObject(entry)) {
+      throw new EnvConfigError(
+        name,
+        `the entry for "${chainId}" must be an object with "rpc" and/or "rest".`
+      )
+    }
+
+    const override: ChainEndpointOverride = {}
+    for (const [key, endpoint] of Object.entries(entry)) {
+      if (key !== 'rpc' && key !== 'rest') {
+        throw new EnvConfigError(
+          name,
+          `unknown key "${key}" for "${chainId}" (only "rpc" and "rest" are allowed).`
+        )
+      }
+      if (typeof endpoint !== 'string' || !parseHttpUrl(endpoint.trim())) {
+        throw new EnvConfigError(
+          name,
+          `the ${key} endpoint for "${chainId}" must be an http(s) URL string.`
+        )
+      }
+      override[key] = removeTrailingSlashes(endpoint.trim())
+    }
+
+    if (!override.rpc && !override.rest) {
+      throw new EnvConfigError(
+        name,
+        `the entry for "${chainId}" must set "rpc" and/or "rest".`
+      )
+    }
+
+    result[chainId] = override
+  }
+
+  return result
+}
+
+/**
+ * Parse a finite number greater than zero.
+ */
+export const parseEnvPositiveNumber = (
+  name: string,
+  raw: string | undefined,
+  defaultValue: number
+): number => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return defaultValue
+  }
+  const number = Number(value)
+  if (!Number.isFinite(number) || number <= 0) {
+    throw new EnvConfigError(name, `"${value}" is not a number above zero.`)
+  }
+  return number
+}
+
+/**
+ * Parse a TCP port (integer from 1 to 65535).
+ */
+export const parseEnvPort = (
+  name: string,
+  raw: string | undefined,
+  defaultValue: number
+): number => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return defaultValue
+  }
+  const number = Number(value)
+  if (!Number.isInteger(number) || number < 1 || number > 65535) {
+    throw new EnvConfigError(
+      name,
+      `"${value}" is not a port number from 1 to 65535.`
+    )
+  }
+  return number
+}
+
+/**
+ * Whether an optional setting is set: non-empty and not `none`.
+ */
+export const isEnvSet = (raw?: string | null): boolean =>
+  parseEnvString(raw) !== undefined && !isEnvDisabled(raw)
+
+/**
+ * Whether an optional service URL is set: non-empty, not `none` and a valid
+ * http(s) URL.
+ */
+export const isEnvUrlSet = (raw?: string | null): boolean =>
+  isEnvSet(raw) && !!parseHttpUrl(parseEnvString(raw)!)

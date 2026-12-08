@@ -7,15 +7,23 @@
 
 import * as Sentry from '@sentry/nextjs'
 
-const SENTRY_DSN = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN
+const SENTRY_DSN = (
+  process.env.SENTRY_DSN ||
+  process.env.NEXT_PUBLIC_SENTRY_DSN ||
+  ''
+).trim()
+// Set the DSN to `none` to turn Sentry off. When unset, errors go to DAO DAO's
+// Sentry project.
+const SENTRY_DISABLED = SENTRY_DSN.toLowerCase() === 'none'
 
 Sentry.init({
-  dsn:
-    SENTRY_DSN ||
-    'https://d341620134d9466ab7ccba7143dd1496@o1329776.ingest.sentry.io/6592048',
+  dsn: SENTRY_DISABLED
+    ? undefined
+    : SENTRY_DSN ||
+      'https://d341620134d9466ab7ccba7143dd1496@o1329776.ingest.sentry.io/6592048',
   // Adjust this value in production, or use tracesSampler for greater control
   tracesSampleRate: 0,
 
   // Only send errors to Sentry if production environment.
-  enabled: process.env.NODE_ENV === 'production',
+  enabled: !SENTRY_DISABLED && process.env.NODE_ENV === 'production',
 })
