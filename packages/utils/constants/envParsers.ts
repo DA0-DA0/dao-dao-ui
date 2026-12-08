@@ -165,15 +165,32 @@ export const parseChainIdList = (raw?: string | null): string[] | undefined => {
  */
 export const parseEnvList = parseChainIdList
 
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v)
+
 export type ChainEndpointOverride = {
   rpc?: string
   rest?: string
+  /**
+   * RPC endpoints tried, in order, after the preferred RPC for read queries.
+   * Replaces the built-in free fallbacks for the chain; empty drops them.
+   */
+  rpcFallbacks?: string[]
 }
 
 /**
+ * Most RPC fallbacks per chain: with the preferred RPC they fill the six
+ * endpoints `getRpcsForChainId` returns, so none is silently dropped.
+ */
+export const MAX_RPC_FALLBACKS_PER_CHAIN = 5
+
+const CHAIN_ENDPOINT_KEYS = ['rpc', 'rest', 'rpcFallbacks'] as const
+
+/**
  * Parse per-chain RPC/REST overrides from a JSON object keyed by chain ID, for
- * example `{"cosmoshub-4":{"rpc":"https://...","rest":"https://..."}}`. Chain
- * IDs are not validated here.
+ * example
+ * `{"cosmoshub-4":{"rpc":"https://...","rest":"https://...","rpcFallbacks":["https://..."]}}`.
+ * Chain IDs are not validated here.
  */
 export const parseChainEndpoints = (
   name: string,
@@ -191,9 +208,6 @@ export const parseChainEndpoints = (
     throw new EnvConfigError(name, 'the value is not valid JSON.')
   }
 
-  const isPlainObject = (v: unknown): v is Record<string, unknown> =>
-    !!v && typeof v === 'object' && !Array.isArray(v)
-
   if (!isPlainObject(parsed)) {
     throw new EnvConfigError(
       name,
@@ -201,40 +215,163 @@ export const parseChainEndpoints = (
     )
   }
 
+  const parseEndpoint = (chainId: string, key: string, endpoint: unknown) => {
+    if (typeof endpoint !== 'string' || !parseHttpUrl(endpoint.trim())) {
+      throw new EnvConfigError(
+        name,
+        `the ${key} endpoint for "${chainId}" must be an http(s) URL string.`
+      )
+    }
+    return removeTrailingSlashes(endpoint.trim())
+  }
+
   const result: Record<string, ChainEndpointOverride> = {}
   for (const [chainId, entry] of Object.entries(parsed)) {
     if (!isPlainObject(entry)) {
       throw new EnvConfigError(
         name,
-        `the entry for "${chainId}" must be an object with "rpc" and/or "rest".`
+        `the entry for "${chainId}" must be an object with "rpc", "rest" and/or "rpcFallbacks".`
       )
     }
 
     const override: ChainEndpointOverride = {}
     for (const [key, endpoint] of Object.entries(entry)) {
-      if (key !== 'rpc' && key !== 'rest') {
+      if (key === 'rpc' || key === 'rest') {
+        override[key] = parseEndpoint(chainId, key, endpoint)
+      } else if (key === 'rpcFallbacks') {
+        if (!Array.isArray(endpoint)) {
+          throw new EnvConfigError(
+            name,
+            `rpcFallbacks for "${chainId}" must be an array of http(s) URL strings.`
+          )
+        }
+        const fallbacks = Array.from(
+          new Set(endpoint.map((e) => parseEndpoint(chainId, key, e)))
+        )
+        if (fallbacks.length > MAX_RPC_FALLBACKS_PER_CHAIN) {
+          throw new EnvConfigError(
+            name,
+            `rpcFallbacks for "${chainId}" lists ${fallbacks.length} endpoints; at most ${MAX_RPC_FALLBACKS_PER_CHAIN} are used.`
+          )
+        }
+        override.rpcFallbacks = fallbacks
+      } else {
         throw new EnvConfigError(
           name,
-          `unknown key "${key}" for "${chainId}" (only "rpc" and "rest" are allowed).`
+          `unknown key "${key}" for "${chainId}" (only ${CHAIN_ENDPOINT_KEYS.map(
+            (k) => `"${k}"`
+          ).join(', ')} are allowed).`
         )
       }
-      if (typeof endpoint !== 'string' || !parseHttpUrl(endpoint.trim())) {
-        throw new EnvConfigError(
-          name,
-          `the ${key} endpoint for "${chainId}" must be an http(s) URL string.`
-        )
-      }
-      override[key] = removeTrailingSlashes(endpoint.trim())
     }
 
-    if (!override.rpc && !override.rest) {
+    if (!override.rpc && !override.rest && !override.rpcFallbacks) {
       throw new EnvConfigError(
         name,
-        `the entry for "${chainId}" must set "rpc" and/or "rest".`
+        `the entry for "${chainId}" must set "rpc", "rest" and/or "rpcFallbacks".`
       )
     }
 
     result[chainId] = override
+  }
+
+  return result
+}
+
+export type ChainIndexerOverride = {
+  /**
+   * Indexer mode for the chain. Same values as `SupportedChainIndexerMode`,
+   * which this file cannot import.
+   */
+  mode: 'tx' | 'all'
+  /**
+   * Base URL of the chain's indexer API, without the chain ID. The app requests
+   * `<url>/up` and `<url>/<type>/<address>/<formula>`.
+   */
+  url: string
+}
+
+const CHAIN_INDEXER_MODES = ['tx', 'all'] as const
+
+/**
+ * Parse per-chain indexers run by the operator from a JSON object keyed by
+ * chain ID, for example
+ * `{"cosmoshub-4":{"mode":"tx","url":"https://indexer.example.org"}}`. Both
+ * keys are required. Chain IDs are not validated here.
+ */
+export const parseChainIndexers = (
+  name: string,
+  raw?: string
+): Record<string, ChainIndexerOverride> => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return {}
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(value)
+  } catch {
+    throw new EnvConfigError(name, 'the value is not valid JSON.')
+  }
+
+  if (!isPlainObject(parsed)) {
+    throw new EnvConfigError(
+      name,
+      'expected a JSON object keyed by chain ID, for example {"cosmoshub-4":{"mode":"tx","url":"https://..."}}.'
+    )
+  }
+
+  const result: Record<string, ChainIndexerOverride> = {}
+  for (const [chainId, entry] of Object.entries(parsed)) {
+    if (!isPlainObject(entry)) {
+      throw new EnvConfigError(
+        name,
+        `the entry for "${chainId}" must be an object with "mode" and "url".`
+      )
+    }
+
+    const unknownKey = Object.keys(entry).find(
+      (key) => key !== 'mode' && key !== 'url'
+    )
+    if (unknownKey !== undefined) {
+      throw new EnvConfigError(
+        name,
+        `unknown key "${unknownKey}" for "${chainId}" (only "mode" and "url" are allowed).`
+      )
+    }
+
+    if (typeof entry.mode !== 'string') {
+      throw new EnvConfigError(
+        name,
+        `the entry for "${chainId}" must set "mode" to "tx" or "all".`
+      )
+    }
+    const mode = entry.mode.trim().toLowerCase()
+    if (mode === ENV_DISABLED) {
+      throw new EnvConfigError(
+        name,
+        `"none" is not a mode for "${chainId}"; list the chain in NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS to turn its indexer off.`
+      )
+    }
+    if (!(CHAIN_INDEXER_MODES as readonly string[]).includes(mode)) {
+      throw new EnvConfigError(
+        name,
+        `"${entry.mode}" is not a mode for "${chainId}" (use "tx" or "all").`
+      )
+    }
+
+    if (typeof entry.url !== 'string' || !parseHttpUrl(entry.url.trim())) {
+      throw new EnvConfigError(
+        name,
+        `the url for "${chainId}" must be an http(s) URL string.`
+      )
+    }
+
+    result[chainId] = {
+      mode: mode as ChainIndexerOverride['mode'],
+      url: removeTrailingSlashes(entry.url.trim()),
+    }
   }
 
   return result

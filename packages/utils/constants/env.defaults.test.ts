@@ -12,6 +12,7 @@ const NEW_VARIABLES = [
   'NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE',
   'NEXT_PUBLIC_INDEXER_URL',
   'NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS',
+  'NEXT_PUBLIC_CHAIN_INDEXERS',
   'NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST',
   'NEXT_PUBLIC_WEB_SOCKET_PUSHER_APP_KEY',
   'NEXT_PUBLIC_WEB_SOCKET_PUSHER_PORT',
@@ -56,7 +57,9 @@ describe('defaults with no new variables set', () => {
     )
     expect(env.INDEXER_URL).toBe('https://indexer.daodao.zone')
     expect(env.INDEXER_DISABLED_CHAIN_IDS).toEqual([])
+    expect(env.CHAIN_INDEXER_OVERRIDES).toEqual({})
     expect(env.WEB_SOCKET_PUSHER_HOST).toBe('ws.indexer.zone')
+    expect(env.WEB_SOCKET_PUSHER_HOST_IS_CUSTOM).toBe(false)
     expect(env.WEB_SOCKET_PUSHER_APP_KEY).toBe('daodao')
     expect(env.WEB_SOCKET_PUSHER_PORT).toBe(443)
     expect(env.WALLETCONNECT_PROJECT_ID).toBe(
@@ -184,6 +187,7 @@ describe('invalid values fail at load', () => {
     ['NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC', 'none'],
     ['NEXT_PUBLIC_DAPP_URL', 'none'],
     ['NEXT_PUBLIC_CHAIN_ENDPOINTS', '{bad json'],
+    ['NEXT_PUBLIC_CHAIN_INDEXERS', '{"cosmoshub-4":{"mode":"tx"}}'],
   ])('%s=%s', async (name, value) => {
     await expect(loadEnv(true, { [name]: value })).rejects.toThrow(
       `Invalid ${name}`

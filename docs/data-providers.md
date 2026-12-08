@@ -90,7 +90,8 @@ access, and no hidden paid/CoinGecko fallback.
 ## Counts, current treasuries, featured lists and ICA
 
 - **Counts:** a narrow adapter calls only `stats/daos`, `stats/proposals`,
-  `stats/votes`, and `stats/uniqueVoters` directly at `INDEXER_URL`. Every configured
+  `stats/votes`, and `stats/uniqueVoters` directly at the chain's indexer URL
+  (`getIndexerUrlForChainId`). Every configured
   chain in the current mainnet/testnet environment is attempted, including
   indexer mode None. No generic indexer gate or chain mode changes. Only the
   selected all/30-day/7-day period is queried; a four-job worker batch avoids

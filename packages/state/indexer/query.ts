@@ -4,7 +4,11 @@ import {
   SupportedChainIndexerMode,
   WithChainId,
 } from '@dao-dao/types'
-import { CommonError, INDEXER_URL, chainIsIndexed } from '@dao-dao/utils'
+import {
+  CommonError,
+  chainIsIndexed,
+  getIndexerUrlForChainId,
+} from '@dao-dao/utils'
 
 export type QueryIndexerOptions = WithChainId<
   {
@@ -57,7 +61,8 @@ export const queryIndexer = async <T = any>({
   // ttl,
   allowedModes = [SupportedChainIndexerMode.All],
 }: QueryIndexerOptions): Promise<T | undefined> => {
-  if (!INDEXER_URL || !isIndexerQuerySupported({ chainId, allowedModes })) {
+  const indexerUrl = getIndexerUrlForChainId(chainId)
+  if (!indexerUrl || !isIndexerQuerySupported({ chainId, allowedModes })) {
     throw new Error(CommonError.NoIndexerForChain)
   }
 
@@ -89,8 +94,8 @@ export const queryIndexer = async <T = any>({
     }),
   })
 
-  const path = `/${chainId}/${type}/${address}/${formula}?${params.toString()}`
-  const response = await fetch(INDEXER_URL + path, {
+  const path = `/${type}/${address}/${formula}?${params.toString()}`
+  const response = await fetch(indexerUrl + path, {
     method: 'GET',
     headers: {
       'Content-Type': 'application/json',
@@ -101,7 +106,7 @@ export const queryIndexer = async <T = any>({
 
   if (response.status >= 300) {
     throw new Error(
-      `Error querying indexer for ${path}: ${response.status} ${body}`.trim()
+      `Error querying indexer for /${chainId}${path}: ${response.status} ${body}`.trim()
     )
   }
 
@@ -117,8 +122,9 @@ export const queryIndexer = async <T = any>({
 export const queryIndexerUpStatus = async ({
   chainId,
 }: WithChainId<{}>): Promise<IndexerUpStatus> => {
+  const indexerUrl = getIndexerUrlForChainId(chainId)
   if (
-    !INDEXER_URL ||
+    !indexerUrl ||
     !chainIsIndexed(
       chainId,
       SupportedChainIndexerMode.Tx,
@@ -128,7 +134,7 @@ export const queryIndexerUpStatus = async ({
     throw new Error(CommonError.NoIndexerForChain)
   }
 
-  const upResponse = await fetch([INDEXER_URL, chainId, 'up'].join('/'))
+  const upResponse = await fetch(`${indexerUrl}/up`)
 
   let upStatus: IndexerUpStatus
   if (upResponse.status === 200 || upResponse.status === 412) {
