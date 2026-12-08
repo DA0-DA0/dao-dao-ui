@@ -37,6 +37,7 @@ import { TokenInfoResponse } from '@dao-dao/types/contracts/Cw20Base'
 import {
   DISTRIBUTION_COLORS,
   NEW_DAO_TOKEN_DECIMALS,
+  fetchUploadStatus,
   formatPercentOf100,
   humanReadableList,
   isValidBech32Address,
@@ -358,7 +359,11 @@ export const GovernanceConfigurationInput = ({
       !imageUrl ||
       !isValidUrl(imageUrl) ||
       // if metadata URL set and valid, make sure it's for the right image
-      (metadataUrl && isValidUrl(imageUrl) && metadataUrlImageUrl === imageUrl)
+      (metadataUrl &&
+        isValidUrl(imageUrl) &&
+        metadataUrlImageUrl === imageUrl) ||
+      // already handled this image without uploads (see below)
+      (!metadataUrl && metadataUrlImageUrl === imageUrl)
     ) {
       return
     }
@@ -393,6 +398,15 @@ export const GovernanceConfigurationInput = ({
     // Check that imageUrl points to a valid image.
     fetch(transformIpfsUrlToHttpsIfNecessary(imageUrl)).then(async (res) => {
       if (!res.ok || !res.headers.get('content-type')?.includes('image')) {
+        return
+      }
+
+      // Without file storage on this deployment, create the token without image
+      // metadata instead of blocking DAO creation.
+      const { enabled: uploadsEnabled } = await fetchUploadStatus()
+      if (!uploadsEnabled) {
+        setValue('creator.data.newInfo.metadataUrl', '')
+        setValue('creator.data.newInfo.metadataUrlImageUrl', imageUrl)
         return
       }
 

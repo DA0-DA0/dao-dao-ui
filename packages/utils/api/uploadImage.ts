@@ -1,13 +1,22 @@
 import { nanoid } from 'nanoid'
 import { NextApiRequest, NextApiResponse } from 'next'
 
-import { parseForm, uploadToFilebase } from '../server'
+import {
+  getUploadErrorResponse,
+  mustResolveUploadProvider,
+  parseForm,
+  uploadToIpfs,
+} from '../server'
 
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
   try {
+    // Check storage before parsing so a deployment without storage does not
+    // buffer the upload first.
+    const provider = mustResolveUploadProvider()
+
     // Parse image from form.
     const {
       fileData: imageData,
@@ -22,17 +31,19 @@ export default async function handler(
       throw new Error('No image found.')
     }
 
-    const cid = await uploadToFilebase(
+    const cid = await uploadToIpfs(
       imageData,
       `${nanoid()}.${imageExtension}`,
-      mimetype
+      mimetype,
+      provider
     )
 
     res.status(200).json({
       cid,
     })
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : err })
+    const { status, body } = getUploadErrorResponse(err)
+    res.status(status).json(body)
   }
 }
 

@@ -2,13 +2,22 @@ import JSON5 from 'json5'
 import { nanoid } from 'nanoid'
 import { NextApiRequest, NextApiResponse } from 'next'
 
-import { parseForm, uploadToFilebase } from '../server'
+import {
+  getUploadErrorResponse,
+  mustResolveUploadProvider,
+  parseForm,
+  uploadToIpfs,
+} from '../server'
 
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
   try {
+    // Check storage before parsing so a deployment without storage does not
+    // buffer the upload first.
+    const provider = mustResolveUploadProvider()
+
     // Parse form fields and image.
     const {
       fields: { name, description = '', extra: _extra },
@@ -43,10 +52,11 @@ export default async function handler(
     const folder = nanoid()
 
     const imageCid = imageData
-      ? await uploadToFilebase(
+      ? await uploadToIpfs(
           imageData,
           `${folder}/image.${imageExtension}`,
-          mimetype
+          mimetype,
+          provider
         )
       : undefined
 
@@ -62,10 +72,11 @@ export default async function handler(
       ...(imageCid && { image: `ipfs://${imageCid}` }),
     }
 
-    const cid = await uploadToFilebase(
+    const cid = await uploadToIpfs(
       JSON.stringify(metadata, null, 2),
       `${folder}/metadata.json`,
-      'application/json'
+      'application/json',
+      provider
     )
     const metadataUrl = `ipfs://${cid}`
     const imageUrl = metadata.image
@@ -76,7 +87,8 @@ export default async function handler(
       imageUrl,
     })
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : err })
+    const { status, body } = getUploadErrorResponse(err)
+    res.status(status).json(body)
   }
 }
 

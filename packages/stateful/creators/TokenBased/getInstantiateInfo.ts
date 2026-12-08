@@ -126,7 +126,9 @@ export const getInstantiateInfo: DaoCreatorGetInstantiateInfo<CreatorData> = ({
           throw new Error('Max supply not set')
         }
 
-        if (imageUrl && (imageUrl !== metadataUrlImageUrl || !metadataUrl)) {
+        // The metadata URL is empty when the deployment has no file storage,
+        // in which case the token is created without image metadata.
+        if (imageUrl && imageUrl !== metadataUrlImageUrl) {
           throw new Error('Image metadata URL not properly set')
         }
 

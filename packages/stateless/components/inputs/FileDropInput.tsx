@@ -26,6 +26,11 @@ export type FileDropInputProps = {
   loading?: boolean
   hideText?: boolean
   allowedMimetypes?: string[]
+  /**
+   * If true, no file can be selected or dropped, and `disabledText` is shown.
+   */
+  disabled?: boolean
+  disabledText?: string
 }
 
 export const FileDropInput = ({
@@ -40,6 +45,8 @@ export const FileDropInput = ({
   loading,
   hideText,
   allowedMimetypes,
+  disabled,
+  disabledText,
 }: FileDropInputProps) => {
   const { t } = useTranslation()
 
@@ -48,16 +55,20 @@ export const FileDropInput = ({
 
   return (
     <div
+      aria-disabled={disabled}
       className={clsx(
-        'flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-md bg-cover bg-center p-6 outline outline-border-primary',
+        'flex flex-col items-center justify-center gap-2 overflow-hidden rounded-md bg-cover bg-center p-6 outline outline-border-primary',
+        disabled ? 'cursor-not-allowed' : 'cursor-pointer',
         dragHovering ? 'outline-solid' : 'outline-dashed',
         className
       )}
-      onClick={() => inputRef.current?.click()}
+      onClick={() => !disabled && inputRef.current?.click()}
       onDragEnter={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        setDragHovering(true)
+        if (!disabled) {
+          setDragHovering(true)
+        }
       }}
       onDragLeave={(e) => {
         e.preventDefault()
@@ -78,6 +89,10 @@ export const FileDropInput = ({
         e.stopPropagation()
 
         setDragHovering(false)
+
+        if (disabled) {
+          return
+        }
 
         // Select file if exists.
         const file = e.dataTransfer.files?.[0]
@@ -102,6 +117,7 @@ export const FileDropInput = ({
       <input
         accept={allowedMimetypes?.join(',')}
         className="hidden"
+        disabled={disabled}
         onChange={(e) => {
           // Select file if exists, and then unselect so another file can be
           // selected.
@@ -133,7 +149,12 @@ export const FileDropInput = ({
         type="file"
       />
 
-      {loading ? (
+      {disabled ? (
+        <div className="pointer-events-none flex flex-col items-center gap-2 rounded-lg p-2">
+          <Icon className="!h-10 !w-10 text-icon-interactive-disabled" />
+          <p className="secondary-text text-center">{disabledText}</p>
+        </div>
+      ) : loading ? (
         <div className="pointer-events-none flex flex-col items-center rounded-lg bg-background-overlay p-4">
           <Loader size={24} />
         </div>

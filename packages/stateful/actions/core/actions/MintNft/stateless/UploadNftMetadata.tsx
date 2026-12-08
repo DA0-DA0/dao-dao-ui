@@ -11,6 +11,7 @@ import {
   InputLabel,
   SwitchCard,
   TextInput,
+  useUploadsEnabled,
 } from '@dao-dao/stateless'
 import { ActionComponent } from '@dao-dao/types'
 import {
@@ -39,6 +40,7 @@ export const UploadNftMetadata: ActionComponent = ({
 
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const uploadsEnabled = useUploadsEnabled()
   const [file, setFile] = useState<File>()
 
   const upload = async () => {
@@ -208,9 +210,12 @@ export const UploadNftMetadata: ActionComponent = ({
           />
         </div>
 
+        {!uploadsEnabled && (
+          <p className="caption-text self-end">{t('info.uploadsDisabled')}</p>
+        )}
         <Button
           className="self-end"
-          disabled={!file}
+          disabled={!file || !uploadsEnabled}
           loading={uploading}
           onClick={async () => {
             // Manually validate just the metadata fields we will upload.

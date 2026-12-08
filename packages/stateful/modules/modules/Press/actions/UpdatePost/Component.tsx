@@ -14,6 +14,7 @@ import {
   SwitchCard,
   TextAreaInput,
   TextInput,
+  useUploadsEnabled,
 } from '@dao-dao/stateless'
 import { ActionComponent, LoadingData } from '@dao-dao/types'
 import {
@@ -60,6 +61,7 @@ export const UpdatePostComponent: ActionComponent<UpdatePostOptions> = ({
   const [imageUrl, setImageUrl] = useState<string>()
   const [showPreview, setShowPreview] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const uploadsEnabled = useUploadsEnabled()
 
   const updateId = watch((fieldNamePrefix + 'updateId') as 'updateId')
   const updatingPost = postsLoading.loading
@@ -231,9 +233,19 @@ export const UpdatePostComponent: ActionComponent<UpdatePostOptions> = ({
           sizing="sm"
         />
 
-        <Button loading={uploading} onClick={upload} variant="primary">
-          {t('button.save')}
-        </Button>
+        <div className="flex flex-col items-end gap-1">
+          {!uploadsEnabled && (
+            <p className="caption-text">{t('info.uploadsDisabled')}</p>
+          )}
+          <Button
+            disabled={!uploadsEnabled}
+            loading={uploading}
+            onClick={upload}
+            variant="primary"
+          >
+            {t('button.save')}
+          </Button>
+        </div>
       </div>
 
       {showPreview && (

@@ -1,11 +1,15 @@
 import imageCompression from 'browser-image-compression'
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
+import { UPLOAD_MAX_FILE_SIZE_MB } from '@dao-dao/utils'
+
+import { useUploadsEnabled } from '../../hooks/useUploadsEnabled'
 import { ImageDropInput, ImageDropInputProps } from './ImageDropInput'
 
 export type ImageUploadInputProps = Omit<
   ImageDropInputProps,
-  'onSelect' | 'loading'
+  'onSelect' | 'loading' | 'disabled' | 'disabledText'
 > & {
   onChange: (url: string, file: File) => void | Promise<void>
   onError?: (error: unknown) => void
@@ -16,6 +20,8 @@ export const ImageUploadInput = ({
   onError,
   ...props
 }: ImageUploadInputProps) => {
+  const { t } = useTranslation()
+  const uploadsEnabled = useUploadsEnabled()
   const [uploading, setUploading] = useState(false)
   const clearImageRef = useRef<() => void>(() => {})
 
@@ -23,9 +29,9 @@ export const ImageUploadInput = ({
     setUploading(true)
 
     try {
-      // Compress png/jpeg/webp image to be below 3MB.
+      // Compress png/jpeg/webp image to be below the upload size limit.
       if (
-        file.size > 3 * 1024 * 1024 &&
+        file.size > UPLOAD_MAX_FILE_SIZE_MB * 1024 * 1024 &&
         ['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
       ) {
         // The image compression library actually returns a Blob, so we need to
@@ -33,7 +39,7 @@ export const ImageUploadInput = ({
         file = new File(
           [
             await imageCompression(file, {
-              maxSizeMB: 3,
+              maxSizeMB: UPLOAD_MAX_FILE_SIZE_MB,
               useWebWorker: true,
             }),
           ],
@@ -79,6 +85,8 @@ export const ImageUploadInput = ({
   return (
     <ImageDropInput
       clearImageRef={clearImageRef}
+      disabled={!uploadsEnabled}
+      disabledText={t('info.uploadsDisabled')}
       loading={uploading}
       onSelect={uploadFile}
       {...props}

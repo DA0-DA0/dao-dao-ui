@@ -10,7 +10,7 @@ import { FileDropInput, FileDropInputProps } from './FileDropInput'
 
 export type ImageDropInputProps = Pick<
   FileDropInputProps,
-  'onSelect' | 'className' | 'loading'
+  'onSelect' | 'className' | 'loading' | 'disabled' | 'disabledText'
 > & {
   /**
    * Ref that gets set to a function that clears the image.
@@ -27,6 +27,8 @@ export const ImageDropInput = ({
   clearImageRef,
   currentImage,
   Trans,
+  disabled,
+  disabledText,
 }: ImageDropInputProps) => {
   const { t } = useTranslation()
 
@@ -60,6 +62,8 @@ export const ImageDropInput = ({
         'image/webp',
       ]}
       className={clsx(className, image && '!outline-solid')}
+      disabled={disabled}
+      disabledText={disabledText}
       dragHereOrSelect={
         <Trans i18nKey="form.dragImageHereOrClick">
           Drag image here or{' '}
@@ -70,7 +74,7 @@ export const ImageDropInput = ({
         </Trans>
       }
       dropHereText={t('form.dropImageHere')}
-      hideText={!!image}
+      hideText={!!image && !disabled}
       loading={loading}
       onSelect={onSelect}
       style={

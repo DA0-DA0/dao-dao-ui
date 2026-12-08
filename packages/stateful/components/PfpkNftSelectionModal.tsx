@@ -17,6 +17,7 @@ import {
   ProfileImage,
   Tooltip,
   useCachedLoadingWithError,
+  useUploadsEnabled,
 } from '@dao-dao/stateless'
 import { ChainId, ModalProps } from '@dao-dao/types'
 import {
@@ -271,6 +272,7 @@ export const InnerPfpkNftSelectionModal = ({
   ])
 
   const nftCardInfosForKey = useRecoilValue(nftCardInfosForKeyAtom)
+  const uploadsEnabled = useUploadsEnabled()
 
   return (
     <>
@@ -317,7 +319,7 @@ export const InnerPfpkNftSelectionModal = ({
             : nfts
         }
         noneDisplay={
-          MAINNET ? (
+          MAINNET && uploadsEnabled ? (
             <NoContent
               Icon={Image}
               body={t('info.nothingHereYet')}
@@ -332,8 +334,9 @@ export const InnerPfpkNftSelectionModal = ({
           setSelectedKey(selectedKey === nft.key ? undefined : nft.key)
         }
         secondaryAction={
-          // Only mainnet NFTs are supported in PFPK. No testnets.
-          MAINNET
+          // Only mainnet NFTs are supported in PFPK. No testnets. Uploading an
+          // image needs file storage on this deployment.
+          MAINNET && uploadsEnabled
             ? {
                 label: t('button.uploadImage'),
                 onClick: () => setShowImageSelector(true),

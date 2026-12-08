@@ -3,13 +3,15 @@ import { promises as fs } from 'fs'
 import { Fields, File, Files, IncomingForm } from 'formidable'
 import { NextApiRequest } from 'next'
 
+import { UPLOAD_MAX_FILE_SIZE_MB } from '../constants/env'
+
 // Returns contents of form from a Next.js API route request.
 export const parseForm = async (
   req: NextApiRequest,
   {
     requireFile = false,
     allowedFiletype = 'any',
-    maxFileSizeMb = 3,
+    maxFileSizeMb = UPLOAD_MAX_FILE_SIZE_MB,
   }: {
     /**
      * Whether or not to require a file is uploaded.
@@ -20,7 +22,8 @@ export const parseForm = async (
      */
     allowedFiletype?: 'any' | 'image'
     /**
-     * Limit the maximum size of the uploaded file in megabytes. Defaults to 3.
+     * Limit the maximum size of the uploaded file in megabytes. Defaults to
+     * `NEXT_PUBLIC_UPLOAD_MAX_FILE_SIZE_MB` (3 when unset).
      */
     maxFileSizeMb?: number
   } = {}

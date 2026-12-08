@@ -1,11 +1,13 @@
 import { CloudDownloadRounded, CloudUploadRounded } from '@mui/icons-material'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
+import { useUploadsEnabled } from '../../hooks/useUploadsEnabled'
 import { FileDropInput, FileDropInputProps } from './FileDropInput'
 
 export type FileUploadInputProps = Omit<
   FileDropInputProps,
-  'onSelect' | 'loading'
+  'onSelect' | 'loading' | 'disabled' | 'disabledText'
 > & {
   onChange: (url: string, file: File) => void | Promise<void>
   onError?: (error: unknown) => void
@@ -16,6 +18,8 @@ export const FileUploadInput = ({
   onError,
   ...props
 }: FileUploadInputProps) => {
+  const { t } = useTranslation()
+  const uploadsEnabled = useUploadsEnabled()
   const [uploading, setUploading] = useState(false)
 
   const uploadFile = async (file: File) => {
@@ -57,6 +61,8 @@ export const FileUploadInput = ({
     <FileDropInput
       Icon={CloudUploadRounded}
       IconHover={CloudDownloadRounded}
+      disabled={!uploadsEnabled}
+      disabledText={t('info.uploadsDisabled')}
       loading={uploading}
       onSelect={uploadFile}
       {...props}
