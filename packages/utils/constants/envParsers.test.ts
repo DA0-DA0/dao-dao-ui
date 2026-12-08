@@ -339,3 +339,75 @@ describe('parseChainIndexers', () => {
     ).toThrow('NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS')
   })
 })
+
+describe('parseChainEndpoints rpcFallbacks', () => {
+  const NAME = 'NEXT_PUBLIC_CHAIN_ENDPOINTS'
+  const parse = (entry: unknown) =>
+    parseChainEndpoints(NAME, JSON.stringify({ 'cosmoshub-4': entry }))
+
+  test('keeps the order, trims, removes trailing slashes and duplicates', () => {
+    expect(
+      parse({
+        rpc: 'https://rpc.example.org',
+        rpcFallbacks: [
+          ' https://rpc2.example.org/ ',
+          'https://rpc3.example.org',
+          'https://rpc2.example.org',
+        ],
+      })
+    ).toEqual({
+      'cosmoshub-4': {
+        rpc: 'https://rpc.example.org',
+        rpcFallbacks: ['https://rpc2.example.org', 'https://rpc3.example.org'],
+      },
+    })
+  })
+
+  test('an empty list is kept', () => {
+    expect(parse({ rpcFallbacks: [] })).toEqual({
+      'cosmoshub-4': { rpcFallbacks: [] },
+    })
+  })
+
+  test('an entry may set only rpcFallbacks', () => {
+    expect(parse({ rpcFallbacks: ['https://rpc2.example.org'] })).toEqual({
+      'cosmoshub-4': { rpcFallbacks: ['https://rpc2.example.org'] },
+    })
+  })
+
+  test('five fallbacks are accepted', () => {
+    const five = [1, 2, 3, 4, 5].map((i) => `https://rpc${i}.example.org`)
+    expect(parse({ rpcFallbacks: five })['cosmoshub-4'].rpcFallbacks).toEqual(
+      five
+    )
+  })
+
+  test.each([
+    [
+      'a string instead of an array',
+      { rpcFallbacks: 'https://rpc2.example.org' },
+    ],
+    ['a non-string item', { rpcFallbacks: ['https://rpc2.example.org', 5] }],
+    ['a non-http item', { rpcFallbacks: ['wss://rpc2.example.org'] }],
+    ['an item without a scheme', { rpcFallbacks: ['rpc2.example.org'] }],
+    [
+      'six fallbacks',
+      {
+        rpcFallbacks: [1, 2, 3, 4, 5, 6].map(
+          (i) => `https://rpc${i}.example.org`
+        ),
+      },
+    ],
+    ['a restFallbacks key', { restFallbacks: ['https://rest2.example.org'] }],
+    ['an entry with none of the keys', {}],
+  ])('throws for %s', (_, entry) => {
+    expect(() => parse(entry)).toThrow(EnvConfigError)
+    expect(() => parse(entry)).toThrow(`Invalid ${NAME}`)
+  })
+
+  test('the unknown key message names the allowed keys', () => {
+    expect(() => parse({ restFallbacks: [] })).toThrow(
+      'only "rpc", "rest", "rpcFallbacks" are allowed'
+    )
+  })
+})

@@ -171,12 +171,26 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> =>
 export type ChainEndpointOverride = {
   rpc?: string
   rest?: string
+  /**
+   * RPC endpoints tried, in order, after the preferred RPC for read queries.
+   * Replaces the built-in free fallbacks for the chain; empty drops them.
+   */
+  rpcFallbacks?: string[]
 }
 
 /**
+ * Most RPC fallbacks per chain: with the preferred RPC they fill the six
+ * endpoints `getRpcsForChainId` returns, so none is silently dropped.
+ */
+export const MAX_RPC_FALLBACKS_PER_CHAIN = 5
+
+const CHAIN_ENDPOINT_KEYS = ['rpc', 'rest', 'rpcFallbacks'] as const
+
+/**
  * Parse per-chain RPC/REST overrides from a JSON object keyed by chain ID, for
- * example `{"cosmoshub-4":{"rpc":"https://...","rest":"https://..."}}`. Chain
- * IDs are not validated here.
+ * example
+ * `{"cosmoshub-4":{"rpc":"https://...","rest":"https://...","rpcFallbacks":["https://..."]}}`.
+ * Chain IDs are not validated here.
  */
 export const parseChainEndpoints = (
   name: string,
@@ -201,36 +215,60 @@ export const parseChainEndpoints = (
     )
   }
 
+  const parseEndpoint = (chainId: string, key: string, endpoint: unknown) => {
+    if (typeof endpoint !== 'string' || !parseHttpUrl(endpoint.trim())) {
+      throw new EnvConfigError(
+        name,
+        `the ${key} endpoint for "${chainId}" must be an http(s) URL string.`
+      )
+    }
+    return removeTrailingSlashes(endpoint.trim())
+  }
+
   const result: Record<string, ChainEndpointOverride> = {}
   for (const [chainId, entry] of Object.entries(parsed)) {
     if (!isPlainObject(entry)) {
       throw new EnvConfigError(
         name,
-        `the entry for "${chainId}" must be an object with "rpc" and/or "rest".`
+        `the entry for "${chainId}" must be an object with "rpc", "rest" and/or "rpcFallbacks".`
       )
     }
 
     const override: ChainEndpointOverride = {}
     for (const [key, endpoint] of Object.entries(entry)) {
-      if (key !== 'rpc' && key !== 'rest') {
+      if (key === 'rpc' || key === 'rest') {
+        override[key] = parseEndpoint(chainId, key, endpoint)
+      } else if (key === 'rpcFallbacks') {
+        if (!Array.isArray(endpoint)) {
+          throw new EnvConfigError(
+            name,
+            `rpcFallbacks for "${chainId}" must be an array of http(s) URL strings.`
+          )
+        }
+        const fallbacks = Array.from(
+          new Set(endpoint.map((e) => parseEndpoint(chainId, key, e)))
+        )
+        if (fallbacks.length > MAX_RPC_FALLBACKS_PER_CHAIN) {
+          throw new EnvConfigError(
+            name,
+            `rpcFallbacks for "${chainId}" lists ${fallbacks.length} endpoints; at most ${MAX_RPC_FALLBACKS_PER_CHAIN} are used.`
+          )
+        }
+        override.rpcFallbacks = fallbacks
+      } else {
         throw new EnvConfigError(
           name,
-          `unknown key "${key}" for "${chainId}" (only "rpc" and "rest" are allowed).`
+          `unknown key "${key}" for "${chainId}" (only ${CHAIN_ENDPOINT_KEYS.map(
+            (k) => `"${k}"`
+          ).join(', ')} are allowed).`
         )
       }
-      if (typeof endpoint !== 'string' || !parseHttpUrl(endpoint.trim())) {
-        throw new EnvConfigError(
-          name,
-          `the ${key} endpoint for "${chainId}" must be an http(s) URL string.`
-        )
-      }
-      override[key] = removeTrailingSlashes(endpoint.trim())
     }
 
-    if (!override.rpc && !override.rest) {
+    if (!override.rpc && !override.rest && !override.rpcFallbacks) {
       throw new EnvConfigError(
         name,
-        `the entry for "${chainId}" must set "rpc" and/or "rest".`
+        `the entry for "${chainId}" must set "rpc", "rest" and/or "rpcFallbacks".`
       )
     }
 

@@ -849,15 +849,20 @@ if (unknownEndpointOverrideChainIds.length) {
  * Preferred RPC and REST endpoints per chain: the defaults above with the
  * deployment's `NEXT_PUBLIC_CHAIN_ENDPOINTS` overrides merged over them per
  * chain. An override may set only `rpc` or only `rest`, keeping the default for
- * the other.
+ * the other. Its `rpcFallbacks` go to `RPC_FALLBACK_ENDPOINTS` instead, because
+ * the wallet provider iterates this map.
  */
 export const CHAIN_ENDPOINTS: Partial<Record<string, ChainEndpoints>> = {
   ...DEFAULT_CHAIN_ENDPOINTS,
 }
-Object.entries(CHAIN_ENDPOINT_OVERRIDES).forEach(([chainId, override]) => {
+Object.entries(CHAIN_ENDPOINT_OVERRIDES).forEach(([chainId, { rpc, rest }]) => {
+  if (!rpc && !rest) {
+    return
+  }
   CHAIN_ENDPOINTS[chainId] = {
     ...CHAIN_ENDPOINTS[chainId],
-    ...override,
+    ...(rpc && { rpc }),
+    ...(rest && { rest }),
   }
 })
 

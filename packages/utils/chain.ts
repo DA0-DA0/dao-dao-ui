@@ -101,8 +101,9 @@ const MAX_RPCS_PER_CHAIN = 6
 /**
  * Get the ordered list of RPC endpoints to use for read queries on the given
  * chain: the preferred RPC in `CHAIN_ENDPOINTS` (including any deployment
- * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), the free fallbacks in
- * `RPC_FALLBACK_ENDPOINTS`, cosmos.directory, then the chain registry RPCs.
+ * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), the fallbacks in
+ * `RPC_FALLBACK_ENDPOINTS` (the deployment's `rpcFallbacks` for the chain, else
+ * the built-in free ones), cosmos.directory, then the chain registry RPCs.
  * URLs use https without a trailing slash, duplicates are removed, and at most
  * 6 are returned.
  *
@@ -119,9 +120,7 @@ export const getRpcsForChainId = (chainId: string): string[] => {
 
   const rpcs = [
     ...(preferred ? [preferred] : []),
-    ...(RPC_FALLBACK_ENDPOINTS[
-      chainId as keyof typeof RPC_FALLBACK_ENDPOINTS
-    ] ?? []),
+    ...(RPC_FALLBACK_ENDPOINTS[chainId] ?? []),
     'https://rpc.cosmos.directory/' + chain.chainName,
     ...(chain.chainRegistry?.apis?.rpc ?? []).map(({ address }) => address),
   ].map((rpc) =>
