@@ -1,19 +1,15 @@
 import { nanoid } from 'nanoid'
 import { NextApiRequest, NextApiResponse } from 'next'
 
-import {
-  getUploadErrorResponse,
-  mustResolveUploadProvider,
-  uploadToIpfs,
-} from '../server'
+import { authorizeUpload, sendUploadError, uploadToIpfs } from '../server'
 
 export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
   try {
-    // Check storage first so a deployment without storage answers 503.
-    const provider = mustResolveUploadProvider()
+    // Check storage, rate limits and login first.
+    const { provider } = await authorizeUpload(req)
 
     if (typeof req.body !== 'object' || req.body === null) {
       throw new Error('Invalid request body.')
@@ -30,7 +26,6 @@ export default async function handler(
       cid,
     })
   } catch (err) {
-    const { status, body } = getUploadErrorResponse(err)
-    res.status(status).json(body)
+    sendUploadError(res, err)
   }
 }

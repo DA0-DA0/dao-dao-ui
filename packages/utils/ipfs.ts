@@ -1,3 +1,5 @@
+import { uploadFetch } from './upload'
+
 /**
  * Upload JSON to IPFS and return the CID.
  */
@@ -5,7 +7,7 @@ export const uploadJsonToIpfs = async (
   data: Record<string, unknown>
 ): Promise<string> => {
   // Next.js API route.
-  const response = await fetch('/api/uploadJson', {
+  const response = await uploadFetch('/api/uploadJson', {
     method: 'POST',
     body: JSON.stringify(data),
     headers: {
