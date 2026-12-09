@@ -31,6 +31,11 @@ export type FileDropInputProps = {
    */
   disabled?: boolean
   disabledText?: string
+  /**
+   * If set while `disabled`, clicking the input calls this instead of doing
+   * nothing, for example to log in.
+   */
+  onDisabledClick?: () => void
 }
 
 export const FileDropInput = ({
@@ -47,6 +52,7 @@ export const FileDropInput = ({
   allowedMimetypes,
   disabled,
   disabledText,
+  onDisabledClick,
 }: FileDropInputProps) => {
   const { t } = useTranslation()
 
@@ -58,11 +64,13 @@ export const FileDropInput = ({
       aria-disabled={disabled}
       className={clsx(
         'flex flex-col items-center justify-center gap-2 overflow-hidden rounded-md bg-cover bg-center p-6 outline outline-border-primary',
-        disabled ? 'cursor-not-allowed' : 'cursor-pointer',
+        disabled && !onDisabledClick ? 'cursor-not-allowed' : 'cursor-pointer',
         dragHovering ? 'outline-solid' : 'outline-dashed',
         className
       )}
-      onClick={() => !disabled && inputRef.current?.click()}
+      onClick={() =>
+        disabled ? onDisabledClick?.() : inputRef.current?.click()
+      }
       onDragEnter={(e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -152,7 +160,14 @@ export const FileDropInput = ({
       {disabled ? (
         <div className="pointer-events-none flex flex-col items-center gap-2 rounded-lg p-2">
           <Icon className="!h-10 !w-10 text-icon-interactive-disabled" />
-          <p className="secondary-text text-center">{disabledText}</p>
+          <p
+            className={clsx(
+              'secondary-text text-center',
+              onDisabledClick && 'underline'
+            )}
+          >
+            {disabledText}
+          </p>
         </div>
       ) : loading ? (
         <div className="pointer-events-none flex flex-col items-center rounded-lg bg-background-overlay p-4">

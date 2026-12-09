@@ -76,7 +76,10 @@ export const fetchAuthenticated = async (
       signal,
     }
   )
-  const body = response.body ? await response.json() : {}
+  // The body may be empty or not JSON (for example a proxy's 401 page), and the
+  // status alone must still be usable, so a body that cannot be parsed counts
+  // as empty.
+  const body = await response.json().catch(() => ({}))
   return {
     response,
     body: body as FetchAuthenticatedResponse,

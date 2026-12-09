@@ -10,7 +10,12 @@ import { FileDropInput, FileDropInputProps } from './FileDropInput'
 
 export type ImageDropInputProps = Pick<
   FileDropInputProps,
-  'onSelect' | 'className' | 'loading' | 'disabled' | 'disabledText'
+  | 'onSelect'
+  | 'className'
+  | 'loading'
+  | 'disabled'
+  | 'disabledText'
+  | 'onDisabledClick'
 > & {
   /**
    * Ref that gets set to a function that clears the image.
@@ -29,6 +34,7 @@ export const ImageDropInput = ({
   Trans,
   disabled,
   disabledText,
+  onDisabledClick,
 }: ImageDropInputProps) => {
   const { t } = useTranslation()
 
@@ -76,6 +82,7 @@ export const ImageDropInput = ({
       dropHereText={t('form.dropImageHere')}
       hideText={!!image && !disabled}
       loading={loading}
+      onDisabledClick={onDisabledClick}
       onSelect={onSelect}
       style={
         image

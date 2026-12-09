@@ -4,12 +4,12 @@ import { useTranslation } from 'react-i18next'
 
 import { UPLOAD_MAX_FILE_SIZE_MB, uploadFetch } from '@dao-dao/utils'
 
-import { useUploadsEnabled } from '../../hooks/useUploadsEnabled'
+import { useUploadAvailability } from '../../hooks/useUploadsEnabled'
 import { ImageDropInput, ImageDropInputProps } from './ImageDropInput'
 
 export type ImageUploadInputProps = Omit<
   ImageDropInputProps,
-  'onSelect' | 'loading' | 'disabled' | 'disabledText'
+  'onSelect' | 'loading' | 'disabled' | 'disabledText' | 'onDisabledClick'
 > & {
   onChange: (url: string, file: File) => void | Promise<void>
   onError?: (error: unknown) => void
@@ -21,7 +21,7 @@ export const ImageUploadInput = ({
   ...props
 }: ImageUploadInputProps) => {
   const { t } = useTranslation()
-  const uploadsEnabled = useUploadsEnabled()
+  const availability = useUploadAvailability()
   const [uploading, setUploading] = useState(false)
   const clearImageRef = useRef<() => void>(() => {})
 
@@ -85,9 +85,16 @@ export const ImageUploadInput = ({
   return (
     <ImageDropInput
       clearImageRef={clearImageRef}
-      disabled={!uploadsEnabled}
-      disabledText={t('info.uploadsDisabled')}
+      disabled={availability.state !== 'available'}
+      disabledText={
+        availability.state === 'loginRequired'
+          ? t('info.logInToUpload')
+          : t('info.uploadsDisabled')
+      }
       loading={uploading}
+      onDisabledClick={
+        availability.state === 'loginRequired' ? availability.logIn : undefined
+      }
       onSelect={uploadFile}
       {...props}
     />

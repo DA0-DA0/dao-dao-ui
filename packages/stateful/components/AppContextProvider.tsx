@@ -2,7 +2,11 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useRecoilState } from 'recoil'
 
 import { indexerWebSocketChannelSubscriptionsAtom } from '@dao-dao/state/recoil'
-import { AppContext, useServiceWorker } from '@dao-dao/stateless'
+import {
+  AppContext,
+  UploadLoginContext,
+  useServiceWorker,
+} from '@dao-dao/stateless'
 import {
   AppContextProviderProps,
   CommandModalContextMaker,
@@ -65,18 +69,23 @@ export const AppContextProvider = ({
   // Install service worker.
   useServiceWorker()
 
-  // Send the wallet login with uploads when the deployment requires it.
-  useUploadAuthorizer()
+  // Send the wallet login with uploads when the deployment requires it, and
+  // let upload inputs ask the user to log in first.
+  const uploadLogin = useUploadAuthorizer()
 
-  return mode === DaoPageMode.Dapp ? (
-    <DappContextProvider commonContext={commonContext}>
-      {children}
-    </DappContextProvider>
-  ) : mode === DaoPageMode.Sda ? (
-    <SdaContextProvider commonContext={commonContext}>
-      {children}
-    </SdaContextProvider>
-  ) : null
+  return (
+    <UploadLoginContext.Provider value={uploadLogin}>
+      {mode === DaoPageMode.Dapp ? (
+        <DappContextProvider commonContext={commonContext}>
+          {children}
+        </DappContextProvider>
+      ) : mode === DaoPageMode.Sda ? (
+        <SdaContextProvider commonContext={commonContext}>
+          {children}
+        </SdaContextProvider>
+      ) : null}
+    </UploadLoginContext.Provider>
+  )
 }
 
 // App-specific context providers.

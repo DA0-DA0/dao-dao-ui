@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { UploadLoginContextValue } from '@dao-dao/stateless'
 import {
   PFPK_ENABLED,
   UploadLoginRequiredError,
@@ -8,6 +9,7 @@ import {
 } from '@dao-dao/utils'
 
 import { usePfpkClient } from './usePfpkClient'
+import { useWallet } from './useWallet'
 
 /**
  * Register how upload requests get a wallet login when the deployment requires
@@ -17,14 +19,18 @@ import { usePfpkClient } from './usePfpkClient'
  *
  * When the deployment does not require a login, the registered function is
  * never called.
+ *
+ * Returns the login state for `UploadLoginContext`, so upload inputs can ask
+ * the user to log in before they pick a file.
  */
-export const useUploadAuthorizer = (): void => {
+export const useUploadAuthorizer = (): UploadLoginContextValue => {
   const { t } = useTranslation()
   // No chain ID: the login belongs to the app-level wallet chain, so it is the
   // same whichever DAO is open. The account is not needed here.
   const { isWalletConnected, pfpkClient } = usePfpkClient({
     loadAccount: false,
   })
+  const { connect } = useWallet()
 
   useEffect(() => {
     if (!PFPK_ENABLED) {
@@ -49,4 +55,14 @@ export const useUploadAuthorizer = (): void => {
 
     return () => setUploadAuthorizer(undefined)
   }, [isWalletConnected, pfpkClient, t])
+
+  return useMemo(
+    () => ({
+      loggedIn: isWalletConnected,
+      logIn: () => {
+        connect()
+      },
+    }),
+    [connect, isWalletConnected]
+  )
 }
