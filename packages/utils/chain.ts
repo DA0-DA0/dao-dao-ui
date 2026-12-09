@@ -132,55 +132,72 @@ export const getRpcsForChainId = (chainId: string): string[] => {
 }
 
 /**
- * Get the LCD for the given chain.
- *
- * @param chainId Chain to get LCD for.
- * @param offset Offset will try a different URL from the list of available
- * LCDs.
- * @returns LCD for the given chain.
- * @throws With NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none, if the chain has no
- * configured REST endpoint.
+ * Maximum number of REST (LCD) endpoints returned by `getLcdsForChainId`.
  */
-export const getLcdForChainId = (
-  chainId: string,
-  // Offset will try a different LCD from the list of available LCDs.
-  offset = 0
-): string => {
-  let lcd = CHAIN_ENDPOINTS[chainId]?.rest
+const MAX_LCDS_PER_CHAIN = 6
 
-  // Only configured endpoints may be used.
-  if (!CHAIN_REGISTRY_ENDPOINTS_ENABLED) {
-    if (!lcd) {
-      throw noConfiguredEndpointError(chainId, 'REST')
-    }
-    return lcd
-  }
-
-  // Try preferred LCD 3 times before falling back to chain registry.
-  if (lcd && offset < 3) {
-    return lcd
-  }
-
-  // If LCD was found but not used, offset > 3, so subtract 3 so we start trying
-  // the first LCD in the chain registry list.
-  if (lcd) {
-    offset -= 3
-  }
-
-  // Fallback to chain registry.
+/**
+ * Get the ordered list of REST (LCD) endpoints for the given chain: the
+ * preferred REST endpoint in `CHAIN_ENDPOINTS` (including any deployment
+ * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), then cosmos.directory and the
+ * chain registry REST endpoints unless the deployment set
+ * `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none`. URLs have no trailing slash,
+ * duplicates are removed, and at most 6 are returned. Only chain registry entries are rewritten from
+ * http to https; a configured endpoint is used as written, so a local node
+ * keeps working.
+ *
+ * Secret Network read queries fail over along this list. Transactions only use
+ * the first entry.
+ *
+ * @param chainId Chain to get REST endpoints for.
+ * @returns REST endpoints for the given chain, most preferred first.
+ * @throws If the chain is unknown or has no endpoint.
+ */
+export const getLcdsForChainId = (chainId: string): string[] => {
   const chain = maybeGetChainForChainId(chainId)
   if (!chain) {
     throw new Error(`Unknown chain ID "${chainId}"`)
   }
 
-  const lcds = [
-    // Try cosmos.directory LCD first.
-    { address: 'https://rest.cosmos.directory/' + chain.chainName },
-    // Fallback to chain registry.
-    ...(chain?.chainRegistry?.apis?.rest ?? []),
-  ]
+  const preferred = CHAIN_ENDPOINTS[chainId]?.rest
 
-  return lcds[offset % lcds.length].address.replace(/http:\/\//, 'https://')
+  const lcds = [
+    ...(preferred ? [preferred] : []),
+    ...(CHAIN_REGISTRY_ENDPOINTS_ENABLED
+      ? [
+          'https://rest.cosmos.directory/' + chain.chainName,
+          ...(chain.chainRegistry?.apis?.rest ?? []).map(({ address }) =>
+            address.replace(/http:\/\//, 'https://')
+          ),
+        ]
+      : []),
+  ].map((lcd) =>
+    lcd
+      .trim()
+      // Remove trailing slashes so duplicates are detected.
+      .replace(/\/+$/, '')
+  )
+
+  if (!lcds.length) {
+    throw noConfiguredEndpointError(chainId, 'REST')
+  }
+
+  return uniq(lcds).slice(0, MAX_LCDS_PER_CHAIN)
+}
+
+/**
+ * Get one REST (LCD) endpoint for the given chain: an entry of
+ * `getLcdsForChainId`.
+ *
+ * @param chainId Chain to get LCD for.
+ * @param offset Index into the list of REST endpoints, wrapping around. Offset
+ * 0 is the preferred endpoint, which transactions use.
+ * @returns LCD for the given chain.
+ * @throws If the chain is unknown or has no endpoint.
+ */
+export const getLcdForChainId = (chainId: string, offset = 0): string => {
+  const lcds = getLcdsForChainId(chainId)
+  return lcds[offset % lcds.length]
 }
 
 export const cosmosValidatorToValidator = ({

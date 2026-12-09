@@ -2,7 +2,12 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { ChainId } from '@dao-dao/types'
 
-import { getRpcForChainId, getRpcsForChainId } from '../chain'
+import {
+  getLcdForChainId,
+  getLcdsForChainId,
+  getRpcForChainId,
+  getRpcsForChainId,
+} from '../chain'
 import { CHAIN_ENDPOINTS, RPC_FALLBACK_ENDPOINTS } from '../constants'
 import { ResilientRpcClient } from './ResilientRpcClient'
 
@@ -70,6 +75,65 @@ describe('getRpcForChainId', () => {
   })
 })
 
+describe('getLcdsForChainId', () => {
+  test('pulsar-3 starts with its built-in REST endpoint, then cosmos.directory', () => {
+    const lcds = getLcdsForChainId(ChainId.SecretTestnet)
+    expect(lcds.slice(0, 2)).toEqual([
+      'https://pulsar.lcd.secretnodes.com',
+      'https://rest.cosmos.directory/secretnetworktestnet',
+    ])
+    expect(new Set(lcds).size).toBe(lcds.length)
+    expect(lcds.length).toBeLessThanOrEqual(6)
+    expect(lcds.every((lcd) => lcd.startsWith('https://'))).toBe(true)
+    expect(lcds.every((lcd) => !lcd.endsWith('/'))).toBe(true)
+  })
+
+  test('secret-4 has no built-in REST endpoint and starts with cosmos.directory', () => {
+    const lcds = getLcdsForChainId(ChainId.SecretMainnet)
+    expect(lcds[0]).toBe('https://rest.cosmos.directory/secretnetwork')
+    expect(lcds.length).toBeGreaterThan(1)
+    expect(lcds.length).toBeLessThanOrEqual(6)
+    expect(new Set(lcds).size).toBe(lcds.length)
+    expect(lcds.every((lcd) => lcd.startsWith('https://'))).toBe(true)
+  })
+
+  test('getLcdForChainId is the first entry and is unchanged', () => {
+    for (const chainId of [
+      ChainId.SecretTestnet,
+      ChainId.SecretMainnet,
+      ChainId.JunoMainnet,
+    ]) {
+      expect(getLcdForChainId(chainId)).toBe(getLcdsForChainId(chainId)[0])
+    }
+    expect(getLcdForChainId(ChainId.SecretTestnet)).toBe(
+      'https://pulsar.lcd.secretnodes.com'
+    )
+    expect(getLcdForChainId(ChainId.SecretMainnet)).toBe(
+      'https://rest.cosmos.directory/secretnetwork'
+    )
+    expect(getLcdForChainId(ChainId.JunoMainnet)).toBe(
+      'https://juno-api.polkachu.com'
+    )
+  })
+
+  test('an offset walks the list and wraps around', () => {
+    const lcds = getLcdsForChainId(ChainId.JunoMainnet)
+    lcds.forEach((lcd, index) =>
+      expect(getLcdForChainId(ChainId.JunoMainnet, index)).toBe(lcd)
+    )
+    expect(getLcdForChainId(ChainId.JunoMainnet, lcds.length)).toBe(lcds[0])
+  })
+
+  test('an unknown chain throws', () => {
+    expect(() => getLcdsForChainId('not-a-chain')).toThrow(
+      'Unknown chain ID "not-a-chain"'
+    )
+    expect(() => getLcdForChainId('not-a-chain')).toThrow(
+      'Unknown chain ID "not-a-chain"'
+    )
+  })
+})
+
 describe('NEXT_PUBLIC_CHAIN_ENDPOINTS overrides', () => {
   const loadWithOverrides = async (value: string) => {
     vi.resetModules()
@@ -115,7 +179,8 @@ describe('NEXT_PUBLIC_CHAIN_ENDPOINTS overrides', () => {
     expect(getLcdForChainId(ChainId.CosmosHubMainnet)).toBe(
       'https://rest.hub.example.org'
     )
-    expect(getLcdForChainId(ChainId.CosmosHubMainnet, 3)).toBe(
+    // The next REST endpoint follows the preferred one.
+    expect(getLcdForChainId(ChainId.CosmosHubMainnet, 1)).toBe(
       'https://rest.cosmos.directory/cosmoshub'
     )
 
@@ -136,6 +201,20 @@ describe('NEXT_PUBLIC_CHAIN_ENDPOINTS overrides', () => {
     )
     expect(getLcdForChainId(ChainId.CosmosHubMainnet)).toBe(
       'https://cosmos-api.polkachu.com'
+    )
+  })
+
+  test('a configured http REST endpoint is used as written', async () => {
+    const { getLcdForChainId, getLcdsForChainId } = await loadWithOverrides(
+      JSON.stringify({
+        [ChainId.SecretTestnet]: { rest: 'http://localhost:1317/' },
+      })
+    )
+    expect(getLcdForChainId(ChainId.SecretTestnet)).toBe(
+      'http://localhost:1317'
+    )
+    expect(getLcdsForChainId(ChainId.SecretTestnet)[1]).toBe(
+      'https://rest.cosmos.directory/secretnetworktestnet'
     )
   })
 
@@ -443,6 +522,34 @@ describe('NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none', () => {
     expect(() => getLcdForChainId(ChainId.StargazeMainnet)).toThrow(
       'No REST endpoint is configured for chain "stargaze-1".'
     )
+  })
+
+  test('the Secret Network REST list is only the configured endpoint', async () => {
+    const { getLcdsForChainId, getLcdForChainId } = await load('none')
+    expect(getLcdsForChainId(ChainId.SecretTestnet)).toEqual([
+      'https://pulsar.lcd.secretnodes.com',
+    ])
+    // secret-4 has no built-in REST endpoint.
+    const noEndpoint =
+      'No REST endpoint is configured for chain "secret-4". Add one to NEXT_PUBLIC_CHAIN_ENDPOINTS or unset NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS.'
+    expect(() => getLcdsForChainId(ChainId.SecretMainnet)).toThrow(noEndpoint)
+    expect(() => getLcdForChainId(ChainId.SecretMainnet)).toThrow(noEndpoint)
+  })
+
+  test('no chain gets a cosmos.directory or chain registry REST endpoint', async () => {
+    const { getLcdsForChainId } = await load('none')
+    const { CHAIN_ENDPOINTS, chains } = await import('../constants')
+    const chainIds = Object.keys(CHAIN_ENDPOINTS).filter(
+      (chainId) =>
+        CHAIN_ENDPOINTS[chainId]?.rest &&
+        chains.some((chain) => chain.chainId === chainId)
+    )
+    expect(chainIds).toContain(ChainId.SecretTestnet)
+    for (const chainId of chainIds) {
+      expect(getLcdsForChainId(chainId)).toEqual([
+        CHAIN_ENDPOINTS[chainId]!.rest!.replace(/\/+$/, ''),
+      ])
+    }
   })
 
   test('any other value fails at load', async () => {

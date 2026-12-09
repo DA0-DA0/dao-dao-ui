@@ -8,6 +8,7 @@ import {
   ChainClientRouter,
   cosmosProtoRpcClientRouter,
   getCometClientForChainId,
+  getRestEndpointPoolForChainId,
   getSecretSigningCosmWasmClientForChainId,
   getSigningCosmWasmClientForChainId,
   getSigningStargateClientForChainId,
@@ -35,12 +36,32 @@ const newChain = () => {
   return chainId
 }
 
+/**
+ * REST endpoints of the made-up chains used by the REST endpoint pool tests.
+ */
+const testLcds: Record<string, string[]> = {
+  'rest-1': ['https://rest-a.test', 'https://rest-b.test'],
+  'rest-2': ['https://rest-c.test'],
+}
+
 vi.mock('./chain', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./chain')>()),
+  getLcdsForChainId: (chainId: string) =>
+    testLcds[chainId] ?? ['https://rest.test'],
   getRpcForChainId: (chainId: string, offset = 0) =>
     testRpcs[chainId][offset % testRpcs[chainId].length],
   getRpcsForChainId: (chainId: string) => testRpcs[chainId],
 }))
+
+test('each chain has one REST endpoint pool built from its REST endpoints', () => {
+  const pool = getRestEndpointPoolForChainId('rest-1')
+  expect(pool.urls).toEqual(testLcds['rest-1'])
+  expect(getRestEndpointPoolForChainId('rest-1')).toBe(pool)
+
+  const other = getRestEndpointPoolForChainId('rest-2')
+  expect(other).not.toBe(pool)
+  expect(other.urls).toEqual(testLcds['rest-2'])
+})
 
 test('concurrent connects to a chain share one connection', async () => {
   let resolveConnect: (client: { chainId: string }) => void = () => {}

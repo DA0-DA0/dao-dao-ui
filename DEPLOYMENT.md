@@ -111,8 +111,18 @@ NEXT_PUBLIC_CHAIN_ENDPOINTS='{"cosmoshub-4":{"rpc":"https://rpc.example.org","re
   limited), which means it never reached the node. After any other failure
   (an error status, a timeout, no answer) the app reports the error and does
   not send it again, because the node may have accepted it.
-- There is no REST fallback list: the app does not switch between REST
-  endpoints, so it uses the chain's `rest` only.
+
+The app only makes REST requests on Secret Network (`secret-4` and
+`pulsar-3`), for contract queries and transactions. On every other chain the
+`rest` address is only handed to wallets.
+
+On Secret Network, if the REST endpoint you give is rate-limited, down or
+does not answer within 30 seconds, a contract query runs again on the next
+endpoint: `https://rest.cosmos.directory/<chain name>`, then the chain
+registry, up to six endpoints in all. A query is tried at most five times, and
+an endpoint that failed is skipped for a while (half a second, doubling up to
+eight seconds). A transaction only uses the first endpoint and is never sent
+again.
 
 #### Use only your own nodes
 
