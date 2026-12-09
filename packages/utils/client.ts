@@ -17,7 +17,6 @@ import {
   Tendermint34Client,
   Tendermint37Client,
 } from '@cosmjs/tendermint-rpc'
-import type { CreateClientOptions as CreateSecretNetworkClientOptions } from 'secretjs'
 
 import {
   OmniFlix,
@@ -33,9 +32,18 @@ import {
   osmosis,
 } from '@dao-dao/types/protobuf'
 
-import { getLcdForChainId, getRpcsForChainId, isSecretNetwork } from './chain'
-import { ResilientRpcClient } from './rpc'
-import { SecretCosmWasmClient, SecretSigningCosmWasmClient } from './secret'
+import {
+  getLcdForChainId,
+  getLcdsForChainId,
+  getRpcsForChainId,
+  isSecretNetwork,
+} from './chain'
+import { EndpointPool, ResilientRpcClient } from './rpc'
+import {
+  SecretClientOptions,
+  SecretCosmWasmClient,
+  SecretSigningCosmWasmClient,
+} from './secret'
 
 type HandleConnect<T, P> = (chainId: string, ...args: P[]) => Promise<T>
 type ChainClientRouterOptions<T, P> = {
@@ -148,6 +156,29 @@ export const getCometClientForChainId = (
 }
 
 /**
+ * REST endpoint pools per chain, shared by every Secret Network client of the
+ * chain so that they all skip an endpoint that is cooling down.
+ */
+const restEndpointPools: Record<string, EndpointPool> = {}
+
+/**
+ * Get the cool-down state of a chain's REST (LCD) endpoints, built once from
+ * `getLcdsForChainId`. Secret Network read queries fail over along it.
+ */
+export const getRestEndpointPoolForChainId = (chainId: string): EndpointPool =>
+  (restEndpointPools[chainId] ??= new EndpointPool(getLcdsForChainId(chainId)))
+
+/**
+ * Options for a read-only Secret Network client of a chain: the first REST
+ * endpoint, and the chain's shared REST endpoints to fail over along.
+ */
+const getSecretClientOptions = (chainId: string): SecretClientOptions => ({
+  chainId,
+  url: getLcdForChainId(chainId),
+  restEndpoints: getRestEndpointPoolForChainId(chainId),
+})
+
+/**
  * Router for connecting to CosmWasmClient for the appropriate chain.
  *
  * Uses SecretCosmWasmClient for Secret Network mainnet and testnet.
@@ -159,10 +190,10 @@ export const cosmWasmClientRouter = new ChainClientRouter({
     const cometClient = await getCometClientForChainId(chainId)
 
     return isSecretNetwork(chainId)
-      ? await SecretCosmWasmClient.secretCreate(cometClient, {
-          chainId,
-          url: getLcdForChainId(chainId),
-        })
+      ? await SecretCosmWasmClient.secretCreate(
+          cometClient,
+          getSecretClientOptions(chainId)
+        )
       : await CosmWasmClient.create(cometClient)
   },
 })
@@ -174,10 +205,7 @@ export const secretCosmWasmClientRouter = new ChainClientRouter({
   handleConnect: async (chainId: string) =>
     await SecretCosmWasmClient.secretCreate(
       await getCometClientForChainId(chainId),
-      {
-        chainId,
-        url: getLcdForChainId(chainId),
-      }
+      getSecretClientOptions(chainId)
     ),
 })
 
@@ -348,19 +376,24 @@ export const getSigningStargateClientForChainId = async (
 /**
  * Get a `SecretSigningCosmWasmClient` for a wallet over the chain's shared
  * Comet client (see `getCometClientForChainId`). Secret contract executions
- * are sent through the REST endpoint in `secretOptions`.
+ * are sent through the REST endpoint in `secretOptions.url` only. Its read
+ * queries fail over along the chain's shared REST endpoints (see
+ * `getRestEndpointPoolForChainId`) unless `secretOptions` sets its own.
  */
 export const getSecretSigningCosmWasmClientForChainId = async (
   chainId: string,
   signer: OfflineSigner,
   options: SigningCosmWasmClientOptions,
-  secretOptions: CreateSecretNetworkClientOptions
+  secretOptions: SecretClientOptions
 ): Promise<SecretSigningCosmWasmClient> =>
   SecretSigningCosmWasmClient.secretCreateWithSigner(
     await getCometClientForChainId(chainId),
     signer,
     options,
-    secretOptions
+    {
+      restEndpoints: getRestEndpointPoolForChainId(chainId),
+      ...secretOptions,
+    }
   )
 
 /**

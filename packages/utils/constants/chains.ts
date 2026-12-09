@@ -847,12 +847,36 @@ if (unknownEndpointOverrideChainIds.length) {
   )
 }
 
+// Fail the build when an override sets REST fallbacks for a chain the app
+// makes no REST requests on, since they would silently have no effect.
+const restFallbacksWithoutEffectChainIds = Object.entries(
+  CHAIN_ENDPOINT_OVERRIDES
+)
+  .filter(
+    ([chainId, { restFallbacks }]) =>
+      restFallbacks &&
+      chainId !== ChainId.SecretMainnet &&
+      chainId !== ChainId.SecretTestnet
+  )
+  .map(([chainId]) => chainId)
+if (restFallbacksWithoutEffectChainIds.length) {
+  throw new EnvConfigError(
+    'NEXT_PUBLIC_CHAIN_ENDPOINTS',
+    `restFallbacks is set for ${restFallbacksWithoutEffectChainIds.join(
+      ', '
+    )}, but the app only makes REST requests on Secret Network (${
+      ChainId.SecretMainnet
+    }, ${ChainId.SecretTestnet}), so it would have no effect. Remove it.`
+  )
+}
+
 /**
  * Preferred RPC and REST endpoints per chain: the defaults above with the
  * deployment's `NEXT_PUBLIC_CHAIN_ENDPOINTS` overrides merged over them per
  * chain. An override may set only `rpc` or only `rest`, keeping the default for
- * the other. Its `rpcFallbacks` go to `RPC_FALLBACK_ENDPOINTS` instead, because
- * the wallet provider iterates this map.
+ * the other. Its `rpcFallbacks` and `restFallbacks` go to
+ * `RPC_FALLBACK_ENDPOINTS` and `REST_FALLBACK_ENDPOINTS` instead, because the
+ * wallet provider iterates this map.
  */
 export const CHAIN_ENDPOINTS: Partial<Record<string, ChainEndpoints>> = {
   ...DEFAULT_CHAIN_ENDPOINTS,

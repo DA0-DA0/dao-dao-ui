@@ -34,12 +34,7 @@ import {
   contractCodeHistoryOperationTypeFromJSON,
 } from 'cosmjs-types/cosmwasm/wasm/v1/types'
 import pako from 'pako'
-import {
-  CreateClientOptions as CreateSecretNetworkClientOptions,
-  MsgExecuteContract,
-  SecretNetworkClient,
-  TxResponse,
-} from 'secretjs'
+import { MsgExecuteContract, SecretNetworkClient, TxResponse } from 'secretjs'
 
 import {
   secretAminoConverters,
@@ -47,6 +42,11 @@ import {
 } from '@dao-dao/types/protobuf'
 
 import { secretAddressFromBytesOrBech32 } from './address'
+import {
+  SecretClientOptions,
+  SecretRestFailover,
+  createSecretRestFailover,
+} from './restFailover'
 
 const isDeliverTxFailure = (result: TxResponse) => !!result.code
 const createDeliverTxResponseErrorMessage = (result: TxResponse) =>
@@ -58,6 +58,7 @@ const createDeliverTxResponseErrorMessage = (result: TxResponse) =>
  */
 export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
   private readonly secretNetworkClient: SecretNetworkClient | undefined
+  private readonly secretRestFailover: SecretRestFailover
   private readonly secretCodesCache = new Map<number, CodeDetails>()
   private readonly secretGasPrice: GasPrice | undefined
 
@@ -71,7 +72,7 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
     endpoint: string | HttpEndpoint,
     signer: OfflineSigner,
     options: SigningCosmWasmClientOptions = {},
-    secretOptions: CreateSecretNetworkClientOptions
+    secretOptions: SecretClientOptions
   ): Promise<SecretSigningCosmWasmClient> {
     const cometClient = await connectComet(endpoint)
     return SecretSigningCosmWasmClient.secretCreateWithSigner(
@@ -90,7 +91,7 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
     cometClient: CometClient,
     signer: OfflineSigner,
     options: SigningCosmWasmClientOptions = {},
-    secretOptions: CreateSecretNetworkClientOptions
+    secretOptions: SecretClientOptions
   ): Promise<SecretSigningCosmWasmClient> {
     return new SecretSigningCosmWasmClient(
       cometClient,
@@ -104,7 +105,7 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
     cometClient: CometClient | undefined,
     signer: OfflineSigner,
     options: SigningCosmWasmClientOptions,
-    secretOptions: CreateSecretNetworkClientOptions
+    secretOptions: SecretClientOptions
   ) {
     const registry = new Registry([
       // Fallback to default from @cosmjs/cosmwasm-stargate if not provided.
@@ -136,7 +137,20 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
 
     this.secretGasPrice = options.gasPrice
 
-    this.secretNetworkClient = new SecretNetworkClient(secretOptions)
+    const {
+      restEndpoints: _restEndpoints,
+      restFailoverOptions: _restFailoverOptions,
+      ...secretNetworkClientOptions
+    } = secretOptions
+    // Transactions only ever use this client, so they stay on the first REST
+    // endpoint and are never sent again.
+    this.secretNetworkClient = new SecretNetworkClient(
+      secretNetworkClientOptions
+    )
+    this.secretRestFailover = createSecretRestFailover(
+      this.secretNetworkClient,
+      secretOptions
+    )
   }
 
   public getSecretNetworkClient(): SecretNetworkClient | undefined {
@@ -153,6 +167,18 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
   }
 
   /**
+   * Run a read query on the first REST endpoint that is not cooling down, and
+   * again on the next one if the endpoint did not answer.
+   */
+  protected secretRestQuery<T>(
+    run: (client: SecretNetworkClient) => Promise<T>
+  ): Promise<T> {
+    // Keep the offline mode error.
+    this.forceGetSecretNetworkClient()
+    return this.secretRestFailover.query(run)
+  }
+
+  /**
    * getCodes() returns all codes and is just looping through all pagination pages.
    *
    * This is potentially inefficient and advanced apps should consider creating
@@ -166,10 +192,11 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
     const cached = this.secretCodesCache.get(codeId)
     if (cached) return cached
 
-    const { code_info: codeInfo, wasm } =
-      await this.forceGetSecretNetworkClient().query.compute.code({
+    const { code_info: codeInfo, wasm } = await this.secretRestQuery((client) =>
+      client.query.compute.code({
         code_id: BigInt(codeId).toString(),
       })
+    )
     assert(
       codeInfo &&
         codeInfo.code_id &&
@@ -195,9 +222,11 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
    * their own query client to handle pagination together with the app's screens.
    */
   public async getContracts(codeId: number): Promise<readonly string[]> {
-    const { contract_infos } = await (
-      await this.forceGetSecretNetworkClient()
-    ).query.compute.contractsByCodeId({ code_id: BigInt(codeId).toString() })
+    const { contract_infos } = await this.secretRestQuery((client) =>
+      client.query.compute.contractsByCodeId({
+        code_id: BigInt(codeId).toString(),
+      })
+    )
 
     return (
       contract_infos?.flatMap(
@@ -219,9 +248,11 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
    */
   public async getContract(address: string): Promise<Contract> {
     const { contract_address: retrievedAddress, contract_info: contractInfo } =
-      await this.forceGetSecretNetworkClient().query.compute.contractInfo({
-        contract_address: address,
-      })
+      await this.secretRestQuery((client) =>
+        client.query.compute.contractInfo({
+          contract_address: address,
+        })
+      )
     if (!contractInfo)
       throw new Error(`No contract found at address "${address}"`)
     assert(retrievedAddress, 'address missing')
@@ -245,10 +276,11 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
   public async getContractCodeHistory(
     address: string
   ): Promise<readonly ContractCodeHistoryEntry[]> {
-    const result =
-      await this.forceGetSecretNetworkClient().query.compute.contractHistory({
+    const result = await this.secretRestQuery((client) =>
+      client.query.compute.contractHistory({
         contract_address: address,
       })
+    )
     if (!result)
       throw new Error(`No contract history found for address "${address}"`)
     const operations: Record<number, 'Init' | 'Genesis' | 'Migrate'> = {
@@ -314,12 +346,13 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
     queryMsg: JsonObject
   ): Promise<JsonObject> {
     try {
-      const response =
-        await this.forceGetSecretNetworkClient().query.compute.queryContract({
+      const response = await this.secretRestQuery((client) =>
+        client.query.compute.queryContract({
           contract_address: address,
           code_hash: codeHash,
           query: queryMsg,
         })
+      )
 
       // secretjs' queryContract returns query errors as strings... rip
       if (
