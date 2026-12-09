@@ -121,6 +121,7 @@ describe('overrides', () => {
     expect(env.INDEXER_URL).toBe('https://indexer.example.org')
     expect(env.INDEXER_DISABLED_CHAIN_IDS).toEqual(['regen-1'])
     expect(env.WEB_SOCKET_PUSHER_HOST).toBe('ws.example.org')
+    expect(env.WEB_SOCKET_PUSHER_HOST_IS_CUSTOM).toBe(true)
     expect(env.WEB_SOCKET_PUSHER_APP_KEY).toBe('mykey')
     expect(env.WEB_SOCKET_PUSHER_PORT).toBe(6001)
     expect(env.WALLETCONNECT_PROJECT_ID).toBe('abc123')
@@ -147,6 +148,15 @@ describe('overrides', () => {
     })
     expect(env.INDEXER_URL).toBe('https://indexer.daodao.zone')
     expect(env.WEB_SOCKET_PUSHER_HOST).toBeUndefined()
+  })
+
+  test("a websocket host of DAO DAO's own is not custom", async () => {
+    // daodao.zone's production configuration.
+    const env = await loadEnv(true, {
+      NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST: 'ws.daodao.zone',
+    })
+    expect(env.WEB_SOCKET_PUSHER_HOST).toBe('ws.daodao.zone')
+    expect(env.WEB_SOCKET_PUSHER_HOST_IS_CUSTOM).toBe(false)
   })
 
   test('the image proxy and analytics can be turned off', async () => {

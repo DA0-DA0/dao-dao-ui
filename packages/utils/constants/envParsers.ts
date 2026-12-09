@@ -46,6 +46,22 @@ const parseHttpUrl = (value: string): URL | undefined => {
   }
 }
 
+const DAO_DAO_DOMAINS = ['daodao.zone', 'indexer.zone']
+
+/**
+ * Whether a host name is one of DAO DAO's own services: `daodao.zone`,
+ * `indexer.zone`, or a subdomain of either.
+ */
+export const isDaoDaoHost = (hostname: string): boolean => {
+  const host = hostname.trim().toLowerCase()
+  return (
+    !!host &&
+    DAO_DAO_DOMAINS.some(
+      (domain) => host === domain || host.endsWith(`.${domain}`)
+    )
+  )
+}
+
 /**
  * Parse an http(s) URL. Unset or empty returns the default, `none` returns
  * undefined, and trailing slashes are removed.

@@ -50,6 +50,7 @@ import {
   chains,
   ibc,
 } from './constants'
+import { isDaoDaoHost } from './constants/envParsers'
 import { getFallbackImage } from './getFallbackImage'
 
 /**
@@ -766,19 +767,19 @@ export const getIndexerUrlForChainId = (
 
 /**
  * Whether live updates over the websocket can be relied on for a chain. False
- * when the websocket is off. A chain served by the operator's own indexer only
- * gets events from a websocket the operator runs, so it is true for such a
- * chain only when `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST` is set to a host other
- * than DAO DAO's.
+ * when the websocket is off. A websocket only sends events for the chains
+ * whose indexer is run by the same party, so this is true only when DAO DAO
+ * runs both the websocket and the chain's indexer, or the operator runs both.
+ * A chain without an indexer counts as not served by the operator's indexer.
  */
 export const chainHasWebSocket = (chainId: string): boolean => {
   if (!WEB_SOCKET_PUSHER_HOST) {
     return false
   }
-  if (CHAIN_INDEXER_OVERRIDES[chainId]) {
-    return WEB_SOCKET_PUSHER_HOST_IS_CUSTOM
-  }
-  return true
+  const indexerUrl = getIndexerUrlForChainId(chainId)
+  const operatorIndexer =
+    !!indexerUrl && !isDaoDaoHost(new URL(indexerUrl).hostname)
+  return operatorIndexer === WEB_SOCKET_PUSHER_HOST_IS_CUSTOM
 }
 
 /**
