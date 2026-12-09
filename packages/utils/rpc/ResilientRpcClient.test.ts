@@ -729,6 +729,26 @@ describe('broadcasts', () => {
     expect(result.value.message).toMatch(/^RPC response was not valid JSON: /)
   })
 
+  test('a broadcast that never answers is aborted after requestTimeoutMs and not sent again', async () => {
+    const fetch = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal!.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError'))
+          )
+        })
+    )
+    const client = new ResilientRpcClient(['https://a', 'https://b'], {
+      fetch: fetch as unknown as typeof globalThis.fetch,
+      requestTimeoutMs: 1000,
+    })
+
+    const result = settled(client.execute(request('broadcast_tx_sync')))
+    await vi.runAllTimersAsync()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(result.status).toBe('rejected')
+  })
+
   test('a broadcast is not retried on a network error', async () => {
     const { fetch, calls } = makeFetch(() => {
       throw new TypeError('Failed to fetch')

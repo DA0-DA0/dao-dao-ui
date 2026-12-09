@@ -188,8 +188,9 @@ export type ChainEndpointOverride = {
   rpc?: string
   rest?: string
   /**
-   * RPC endpoints tried, in order, after the preferred RPC for read queries.
-   * Replaces the built-in free fallbacks for the chain; empty drops them.
+   * RPC endpoints tried, in order, after the preferred RPC for read queries and
+   * wallet transactions. Replaces the built-in free fallbacks for the chain;
+   * empty drops them.
    */
   rpcFallbacks?: string[]
 }
@@ -432,6 +433,24 @@ export const parseEnvPort = (
     )
   }
   return number
+}
+
+/**
+ * A setting that is on unless set to `none`. Unset or empty returns true,
+ * `none` (any case) returns false, and anything else throws.
+ */
+export const parseEnvSwitch = (name: string, raw?: string | null): boolean => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return true
+  }
+  if (isEnvDisabled(value)) {
+    return false
+  }
+  throw new EnvConfigError(
+    name,
+    'the only value is "none"; leave it unset to keep the default.'
+  )
 }
 
 /**

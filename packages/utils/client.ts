@@ -1,5 +1,15 @@
-import { CosmWasmClient } from '@cosmjs/cosmwasm-stargate'
-import { Event, StargateClient } from '@cosmjs/stargate'
+import {
+  CosmWasmClient,
+  SigningCosmWasmClient,
+  SigningCosmWasmClientOptions,
+} from '@cosmjs/cosmwasm-stargate'
+import type { OfflineSigner } from '@cosmjs/proto-signing'
+import {
+  Event,
+  SigningStargateClient,
+  SigningStargateClientOptions,
+  StargateClient,
+} from '@cosmjs/stargate'
 import {
   Comet1Client,
   Comet38Client,
@@ -7,6 +17,7 @@ import {
   Tendermint34Client,
   Tendermint37Client,
 } from '@cosmjs/tendermint-rpc'
+import type { CreateClientOptions as CreateSecretNetworkClientOptions } from 'secretjs'
 
 import {
   OmniFlix,
@@ -24,7 +35,7 @@ import {
 
 import { getLcdForChainId, getRpcsForChainId, isSecretNetwork } from './chain'
 import { ResilientRpcClient } from './rpc'
-import { SecretCosmWasmClient } from './secret'
+import { SecretCosmWasmClient, SecretSigningCosmWasmClient } from './secret'
 
 type HandleConnect<T, P> = (chainId: string, ...args: P[]) => Promise<T>
 type ChainClientRouterOptions<T, P> = {
@@ -85,16 +96,23 @@ export class ChainClientRouter<T, P> {
 
 /**
  * Comet clients per chain, shared by the CosmWasm, Secret and Stargate
- * routers so that a chain's read queries share one batching, rate-limit-aware
- * transport.
+ * routers and by wallet signing clients, so that a chain's read queries and
+ * transactions share one batching, rate-limit-aware transport.
  */
 const cometClients: Record<string, Promise<CometClient>> = {}
 
 /**
  * Get the Comet client for a chain. It uses a `ResilientRpcClient` over the
- * chain's RPC endpoints, which batches calls, caps concurrent requests, and
- * backs off and fails over when an endpoint rate-limits. The client version is
- * detected like cosmjs `connectComet`. A failed connection is not kept.
+ * chain's RPC endpoints (`getRpcsForChainId`), which batches calls, caps
+ * concurrent requests, and backs off and fails over when an endpoint
+ * rate-limits. The client version is detected like cosmjs `connectComet`. A
+ * failed connection is not kept.
+ *
+ * Wallet transactions use this client too (see the signing client helpers
+ * below). Their lookups, gas simulation and confirmation polling fail over like
+ * any query. A broadcast is sent to one endpoint and is only sent to another
+ * after HTTP 429, when the first refused it before it reached the node; after
+ * any other failure it is rejected without being sent again.
  */
 export const getCometClientForChainId = (
   chainId: string
@@ -295,6 +313,55 @@ export const getCosmWasmClientForChainId = async (
   isSecretNetwork(chainId)
     ? await secretCosmWasmClientRouter.connect(chainId)
     : await cosmWasmClientRouter.connect(chainId)
+
+/**
+ * Get a `SigningCosmWasmClient` for a wallet over the chain's shared Comet
+ * client (see `getCometClientForChainId`), so its queries and broadcasts use
+ * the same ordered endpoint list as read queries.
+ */
+export const getSigningCosmWasmClientForChainId = async (
+  chainId: string,
+  signer: OfflineSigner,
+  options?: SigningCosmWasmClientOptions
+): Promise<SigningCosmWasmClient> =>
+  SigningCosmWasmClient.createWithSigner(
+    await getCometClientForChainId(chainId),
+    signer,
+    options
+  )
+
+/**
+ * Get a `SigningStargateClient` for a wallet over the chain's shared Comet
+ * client (see `getCometClientForChainId`).
+ */
+export const getSigningStargateClientForChainId = async (
+  chainId: string,
+  signer: OfflineSigner,
+  options?: SigningStargateClientOptions
+): Promise<SigningStargateClient> =>
+  SigningStargateClient.createWithSigner(
+    await getCometClientForChainId(chainId),
+    signer,
+    options
+  )
+
+/**
+ * Get a `SecretSigningCosmWasmClient` for a wallet over the chain's shared
+ * Comet client (see `getCometClientForChainId`). Secret contract executions
+ * are sent through the REST endpoint in `secretOptions`.
+ */
+export const getSecretSigningCosmWasmClientForChainId = async (
+  chainId: string,
+  signer: OfflineSigner,
+  options: SigningCosmWasmClientOptions,
+  secretOptions: CreateSecretNetworkClientOptions
+): Promise<SecretSigningCosmWasmClient> =>
+  SecretSigningCosmWasmClient.secretCreateWithSigner(
+    await getCometClientForChainId(chainId),
+    signer,
+    options,
+    secretOptions
+  )
 
 /**
  * In response events from a transaction with a wasm event, gets the attribute

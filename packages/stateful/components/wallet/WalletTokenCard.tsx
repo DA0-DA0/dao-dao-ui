@@ -14,6 +14,7 @@ import { useSetRecoilState } from 'recoil'
 
 import {
   chainQueries,
+  getSigningStargateClientForChainWallet,
   refreshTokenCardLazyInfoAtom,
   tokenCardLazyInfoSelector,
 } from '@dao-dao/state'
@@ -178,8 +179,9 @@ export const WalletTokenCard = (props: TokenCardInfo) => {
         throw new Error(t('error.logInToContinue'))
       }
 
-      const signingCosmWasmClient = await chainWallet.getSigningStargateClient()
-      await signingCosmWasmClient.signAndBroadcast(
+      const signingStargateClient =
+        await getSigningStargateClientForChainWallet(chainWallet, queryClient)
+      await signingStargateClient.signAndBroadcast(
         chainWallet.address,
         (lazyInfo.loading ? [] : lazyInfo.data.stakingInfo!.stakes).map(
           ({ validator }) =>

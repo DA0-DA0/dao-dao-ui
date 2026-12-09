@@ -35,7 +35,10 @@ import {
   refreshPolytoneListenerResultsAtom,
   refreshWalletBalancesIdAtom,
 } from '@dao-dao/state/recoil'
-import { DynamicGasPrice } from '@dao-dao/state/utils'
+import {
+  DynamicGasPrice,
+  getSigningStargateClientForChainWallet,
+} from '@dao-dao/state/utils'
 import {
   Button,
   FlyingAnimation,
@@ -364,13 +367,17 @@ export const SelfRelayExecuteModal = ({
           )
 
           // Connect wallet to chain so we can send tokens.
-          const { address, getSigningStargateClient } =
-            relayerChainWallets[index]
+          const chainWallet = relayerChainWallets[index]
+          const { address } = chainWallet
           if (!address) {
             throw new Error(t('error.chainNotConnected'))
           }
 
-          const signingStargateClient = await getSigningStargateClient()
+          const signingStargateClient =
+            await getSigningStargateClientForChainWallet(
+              chainWallet,
+              queryClient
+            )
 
           // Create relayer signer.
           const signer = await DirectSecp256k1HdWallet.fromMnemonic(mnemonic, {
@@ -403,10 +410,7 @@ export const SelfRelayExecuteModal = ({
             feeToken,
             wallet: {
               address,
-              // cosmos-kit has an older version of the package. This is a
-              // workaround.
-              signingStargateClient:
-                signingStargateClient as unknown as SigningStargateClient,
+              signingStargateClient,
             },
             relayerAddress,
             client,

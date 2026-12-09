@@ -47,16 +47,26 @@ describe('getRpcsForChainId', () => {
 })
 
 describe('getRpcForChainId', () => {
-  test('is unchanged: the preferred RPC for three offsets, then cosmos.directory', () => {
+  test('walks the same ordered list as getRpcsForChainId', () => {
+    expect(
+      [0, 1, 2, 3].map((offset) =>
+        getRpcForChainId(ChainId.JunoMainnet, offset)
+      )
+    ).toEqual([
+      'https://juno-rpc.polkachu.com',
+      'https://juno-rpc.publicnode.com',
+      'https://juno-rpc.stakeandrelax.net',
+      'https://rpc.cosmos.directory/juno',
+    ])
     expect(getRpcForChainId(ChainId.JunoMainnet)).toBe(
       'https://juno-rpc.polkachu.com'
     )
-    expect(getRpcForChainId(ChainId.JunoMainnet, 2)).toBe(
-      'https://juno-rpc.polkachu.com'
-    )
-    expect(getRpcForChainId(ChainId.JunoMainnet, 3)).toBe(
-      'https://rpc.cosmos.directory/juno'
-    )
+  })
+
+  test('an offset past the end wraps around', () => {
+    const rpcs = getRpcsForChainId(ChainId.JunoMainnet)
+    expect(getRpcForChainId(ChainId.JunoMainnet, rpcs.length)).toBe(rpcs[0])
+    expect(getRpcForChainId(ChainId.JunoMainnet, rpcs.length + 1)).toBe(rpcs[1])
   })
 })
 
@@ -83,15 +93,16 @@ describe('NEXT_PUBLIC_CHAIN_ENDPOINTS overrides', () => {
         })
       )
 
-    // Tried three times, then the existing fallbacks.
-    for (const offset of [0, 1, 2]) {
-      expect(getRpcForChainId(ChainId.CosmosHubMainnet, offset)).toBe(
-        'https://rpc.hub.example.org'
+    // The override first, then the existing fallbacks.
+    expect(
+      [0, 1, 2].map((offset) =>
+        getRpcForChainId(ChainId.CosmosHubMainnet, offset)
       )
-    }
-    expect(getRpcForChainId(ChainId.CosmosHubMainnet, 3)).toBe(
-      'https://rpc.cosmos.directory/cosmoshub'
-    )
+    ).toEqual([
+      'https://rpc.hub.example.org',
+      'https://cosmos-rpc.publicnode.com',
+      'https://rpc.cosmos.directory/cosmoshub',
+    ])
 
     const rpcs = getRpcsForChainId(ChainId.CosmosHubMainnet)
     expect(rpcs[0]).toBe('https://rpc.hub.example.org')
@@ -212,11 +223,12 @@ describe('NEXT_PUBLIC_CHAIN_ENDPOINTS rpcFallbacks', () => {
       'https://rpc2.example.org',
       'https://rpc.cosmos.directory/cosmoshub',
     ])
-    // Signing clients are unchanged.
-    expect(getRpcForChainId(HUB)).toBe('https://cosmos-rpc.polkachu.com')
-    expect(getRpcForChainId(HUB, 3)).toBe(
-      'https://rpc.cosmos.directory/cosmoshub'
-    )
+    // Clients that take one URL walk the same list.
+    expect([0, 1, 2].map((offset) => getRpcForChainId(HUB, offset))).toEqual([
+      'https://cosmos-rpc.polkachu.com',
+      'https://rpc2.example.org',
+      'https://rpc.cosmos.directory/cosmoshub',
+    ])
     expect(CHAIN_ENDPOINTS[HUB]).toEqual({
       rpc: 'https://cosmos-rpc.polkachu.com',
       rest: 'https://cosmos-api.polkachu.com',
@@ -256,6 +268,23 @@ describe('NEXT_PUBLIC_CHAIN_ENDPOINTS rpcFallbacks', () => {
       load({ 'not-a-chain-1': { rpcFallbacks: ['https://rpc.example.org'] } })
     ).rejects.toThrow(
       'Invalid NEXT_PUBLIC_CHAIN_ENDPOINTS: unknown chain IDs: not-a-chain-1.'
+    )
+  })
+
+  test('with operator rpc and rpcFallbacks, getRpcForChainId follows their order', async () => {
+    const { getRpcForChainId } = await load({
+      [HUB]: {
+        rpc: 'https://rpc.example.org',
+        rpcFallbacks: ['https://rpc2.example.org', 'https://rpc3.example.org'],
+      },
+    })
+    expect([0, 1, 2, 3].map((offset) => getRpcForChainId(HUB, offset))).toEqual(
+      [
+        'https://rpc.example.org',
+        'https://rpc2.example.org',
+        'https://rpc3.example.org',
+        'https://rpc.cosmos.directory/cosmoshub',
+      ]
     )
   })
 
@@ -303,5 +332,122 @@ describe('NEXT_PUBLIC_CHAIN_ENDPOINTS rpcFallbacks', () => {
       'https://rpc2.example.org',
       'https://rpc3.example.org',
     ])
+  })
+})
+
+describe('NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none', () => {
+  const HUB = ChainId.CosmosHubMainnet
+  const NO_ENDPOINT_RPC =
+    'No RPC endpoint is configured for chain "stargaze-1". Add one to NEXT_PUBLIC_CHAIN_ENDPOINTS or unset NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS.'
+
+  const load = async (
+    switchValue: string,
+    overrides: Record<string, unknown> = {}
+  ) => {
+    vi.resetModules()
+    vi.stubEnv('NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS', switchValue)
+    vi.stubEnv('NEXT_PUBLIC_CHAIN_ENDPOINTS', JSON.stringify(overrides))
+    return await import('../chain')
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  test('unset keeps cosmos.directory and the chain registry', async () => {
+    const { getRpcsForChainId, getLcdForChainId } = await load('')
+    const rpcs = getRpcsForChainId(ChainId.JunoMainnet)
+    expect(rpcs.slice(0, 4)).toEqual([
+      'https://juno-rpc.polkachu.com',
+      'https://juno-rpc.publicnode.com',
+      'https://juno-rpc.stakeandrelax.net',
+      'https://rpc.cosmos.directory/juno',
+    ])
+    expect(getRpcsForChainId(ChainId.StargazeMainnet)[0]).toBe(
+      'https://rpc.cosmos.directory/stargaze'
+    )
+    expect(getLcdForChainId(ChainId.StargazeMainnet)).toBe(
+      'https://rest.cosmos.directory/stargaze'
+    )
+  })
+
+  test('Juno keeps only its preferred RPC and built-in fallbacks', async () => {
+    const { getRpcsForChainId } = await load('none')
+    expect(getRpcsForChainId(ChainId.JunoMainnet)).toEqual([
+      'https://juno-rpc.polkachu.com',
+      'https://juno-rpc.publicnode.com',
+      'https://juno-rpc.stakeandrelax.net',
+    ])
+  })
+
+  test('the value is case-insensitive', async () => {
+    const { getRpcsForChainId } = await load('NONE')
+    expect(getRpcsForChainId(ChainId.JunoMainnet)).toHaveLength(3)
+  })
+
+  test('operator rpc with an empty fallback list is the only endpoint', async () => {
+    const { getRpcsForChainId, getRpcForChainId } = await load('none', {
+      [HUB]: { rpc: 'https://rpc.example.org', rpcFallbacks: [] },
+    })
+    expect(getRpcsForChainId(HUB)).toEqual(['https://rpc.example.org'])
+    expect(getRpcForChainId(HUB, 3)).toBe('https://rpc.example.org')
+  })
+
+  test('operator fallbacks alone serve a chain without a built-in RPC', async () => {
+    const { getRpcsForChainId } = await load('none', {
+      [ChainId.StargazeMainnet]: {
+        rpcFallbacks: ['https://rpc.stars.example.org'],
+      },
+    })
+    expect(getRpcsForChainId(ChainId.StargazeMainnet)).toEqual([
+      'https://rpc.stars.example.org',
+    ])
+  })
+
+  test('no supported chain gets a cosmos.directory or chain registry RPC', async () => {
+    const { getRpcsForChainId } = await load('none')
+    const { CHAIN_ENDPOINTS, RPC_FALLBACK_ENDPOINTS, chains } = await import(
+      '../constants'
+    )
+    const chainIds = Object.keys(CHAIN_ENDPOINTS).filter((chainId) =>
+      chains.some((chain) => chain.chainId === chainId)
+    )
+    expect(chainIds).toContain(ChainId.JunoMainnet)
+    for (const chainId of chainIds) {
+      const rpcs = getRpcsForChainId(chainId)
+      const allowed = [
+        CHAIN_ENDPOINTS[chainId]?.rpc,
+        ...(RPC_FALLBACK_ENDPOINTS[chainId] ?? []),
+      ].map((rpc) => rpc?.replace(/\/+$/, ''))
+      expect(rpcs.every((rpc) => allowed.includes(rpc))).toBe(true)
+      expect(rpcs.some((rpc) => rpc.includes('cosmos.directory'))).toBe(false)
+    }
+  })
+
+  test('a chain with no configured RPC throws', async () => {
+    const { getRpcsForChainId, getRpcForChainId } = await load('none')
+    expect(() => getRpcsForChainId(ChainId.StargazeMainnet)).toThrow(
+      NO_ENDPOINT_RPC
+    )
+    expect(() => getRpcForChainId(ChainId.StargazeMainnet)).toThrow(
+      NO_ENDPOINT_RPC
+    )
+  })
+
+  test('REST uses only the configured endpoint', async () => {
+    const { getLcdForChainId } = await load('none')
+    expect(getLcdForChainId(HUB)).toBe('https://cosmos-api.polkachu.com')
+    // No cosmos.directory fallback at any offset.
+    expect(getLcdForChainId(HUB, 3)).toBe('https://cosmos-api.polkachu.com')
+    expect(() => getLcdForChainId(ChainId.StargazeMainnet)).toThrow(
+      'No REST endpoint is configured for chain "stargaze-1".'
+    )
+  })
+
+  test('any other value fails at load', async () => {
+    await expect(load('false')).rejects.toThrow(
+      'Invalid NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS'
+    )
   })
 })

@@ -21,9 +21,10 @@ const DEFAULT_RPC_FALLBACK_ENDPOINTS: Partial<Record<ChainId, string[]>> = {
 
 /**
  * RPC endpoints tried, in order, after a chain's preferred RPC for read queries
- * (see `getRpcsForChainId`): the defaults above, with each chain's
- * `rpcFallbacks` from `NEXT_PUBLIC_CHAIN_ENDPOINTS` replacing its entry. Kept
- * apart from `CHAIN_ENDPOINTS` because the wallet provider iterates that map.
+ * and wallet transactions (see `getRpcsForChainId`): the defaults above, with
+ * each chain's `rpcFallbacks` from `NEXT_PUBLIC_CHAIN_ENDPOINTS` replacing its
+ * entry. Kept apart from `CHAIN_ENDPOINTS` because the wallet provider iterates
+ * that map.
  */
 export const RPC_FALLBACK_ENDPOINTS: Partial<Record<string, string[]>> = {
   ...DEFAULT_RPC_FALLBACK_ENDPOINTS,

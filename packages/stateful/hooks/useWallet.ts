@@ -1,6 +1,6 @@
-import { SigningCosmWasmClient } from '@cosmjs/cosmwasm-stargate'
 import { toHex } from '@cosmjs/encoding'
 import { OfflineSigner } from '@cosmjs/proto-signing'
+import { SigningStargateClient } from '@cosmjs/stargate'
 import { ChainContext, WalletAccount } from '@cosmos-kit/core'
 import { useChain, useManager } from '@cosmos-kit/react-lite'
 import { SecretUtils } from '@keplr-wallet/types'
@@ -23,11 +23,12 @@ import {
   SecretSigningCosmWasmClient,
   SupportedSigningCosmWasmClient,
   getLcdForChainId,
-  getRpcForChainId,
+  getSecretSigningCosmWasmClientForChainId,
+  getSigningCosmWasmClientForChainId,
+  getSigningStargateClientForChainId,
   getSupportedChains,
   isSecretNetwork,
   maybeGetChainForChainId,
-  retry,
 } from '@dao-dao/utils'
 
 import { useQueryLoadingData } from './query'
@@ -49,7 +50,40 @@ export type UseWalletOptions = {
   attemptConnection?: boolean
 }
 
-export type UseWalletReturn = Omit<ChainContext, 'chain'> & {
+/**
+ * cosmos-kit chain context members that query or sign over cosmos-kit's own
+ * endpoint list instead of the deployment's (see `getRpcsForChainId`). Use the
+ * signing clients below instead.
+ */
+type ChainContextEndpointMembers =
+  | 'getRpcEndpoint'
+  | 'getRestEndpoint'
+  | 'getStargateClient'
+  | 'getCosmWasmClient'
+  | 'getSigningStargateClient'
+  | 'getSigningCosmWasmClient'
+  | 'getNameService'
+  | 'estimateFee'
+  | 'sign'
+  | 'broadcast'
+  | 'signAndBroadcast'
+
+type SignerOptions = [
+  /**
+   * The preferred signer type. Defaults to 'amino'.
+   */
+  preferredSignType?: 'direct' | 'amino',
+  /**
+   * Whether or not to allow signer fallback if preferred doesn't exist.
+   * Defaults to true.
+   */
+  allowFallback?: boolean,
+]
+
+export type UseWalletReturn = Omit<
+  ChainContext,
+  'chain' | ChainContextEndpointMembers
+> & {
   // Use chain from our version of the chain-registry.
   chain: AnyChain
   account: WalletAccount | undefined
@@ -59,19 +93,20 @@ export type UseWalletReturn = Omit<ChainContext, 'chain'> & {
    */
   getSecretSigningCosmWasmClient: () => Promise<SecretSigningCosmWasmClient>
   /**
-   * Fetch the relevant signing client for the current wallet.
+   * Fetch the relevant signing client for the current wallet. It uses the
+   * chain's shared RPC transport, so it follows the same endpoint list as read
+   * queries.
    */
   getSigningClient: (
-    /**
-     * The preferred signer type. Defaults to 'amino'.
-     */
-    preferredSignType?: 'direct' | 'amino',
-    /**
-     * Whether or not to allow signer fallback if preferred doesn't exist.
-     * Defaults to true.
-     */
-    allowFallback?: boolean
+    ...options: SignerOptions
   ) => Promise<SupportedSigningCosmWasmClient>
+  /**
+   * Fetch a Stargate signing client for the current wallet over the chain's
+   * shared RPC transport. Replaces cosmos-kit's, which uses its own endpoints.
+   */
+  getSigningStargateClient: (
+    ...options: SignerOptions
+  ) => Promise<SigningStargateClient>
   /**
    * Fetch SecretUtils from the wallet if available.
    */
@@ -273,8 +308,8 @@ export const useWallet = ({
 
         const signer = walletChainRef.current.getOfflineSignerAmino()
 
-        return await SecretSigningCosmWasmClient.secretConnectWithSigner(
-          getRpcForChainId(chain.chainId),
+        return await getSecretSigningCosmWasmClientForChainId(
+          chain.chainId,
           signer,
           makeGetSignerOptions(queryClient)(chain.chainName),
           {
@@ -287,10 +322,10 @@ export const useWallet = ({
         )
       }
 
-      const getSigningCosmWasmClient = async (
+      const getSigner = (
         preferredSignType: 'direct' | 'amino' = 'amino',
         allowFallback = true
-      ) => {
+      ): OfflineSigner => {
         let signer: OfflineSigner
         try {
           signer =
@@ -310,14 +345,22 @@ export const useWallet = ({
           }
         }
 
-        return await retry(5, async (attempt) =>
-          SigningCosmWasmClient.connectWithSigner(
-            getRpcForChainId(chain.chainId, attempt - 1),
-            signer,
-            makeGetSignerOptions(queryClient)(chain.chainName)
-          )
-        )
+        return signer
       }
+
+      const getSigningCosmWasmClient = async (...options: SignerOptions) =>
+        await getSigningCosmWasmClientForChainId(
+          chain.chainId,
+          getSigner(...options),
+          makeGetSignerOptions(queryClient)(chain.chainName)
+        )
+
+      const getSigningStargateClient = async (...options: SignerOptions) =>
+        await getSigningStargateClientForChainId(
+          chain.chainId,
+          getSigner(...options),
+          makeGetSignerOptions(queryClient)(chain.chainName)
+        )
 
       // Get relevant signing client based on chain.
       const getSigningClient: () => Promise<SupportedSigningCosmWasmClient> =
@@ -347,6 +390,7 @@ export const useWallet = ({
             : { loading: true },
         getSecretSigningCosmWasmClient,
         getSigningClient,
+        getSigningStargateClient,
         getSecretUtils,
         refreshBalances,
       }

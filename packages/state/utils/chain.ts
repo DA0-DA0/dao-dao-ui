@@ -1,8 +1,13 @@
 import { Chain } from '@chain-registry/types'
 import { SigningCosmWasmClientOptions } from '@cosmjs/cosmwasm-stargate'
+import type { OfflineSigner } from '@cosmjs/proto-signing'
+import type { SigningStargateClient } from '@cosmjs/stargate'
 
 import { IQueryClient, getAminoTypes, getTypesRegistry } from '@dao-dao/types'
-import { getChainForChainName } from '@dao-dao/utils'
+import {
+  getChainForChainName,
+  getSigningStargateClientForChainId,
+} from '@dao-dao/utils'
 
 import { DynamicGasPrice } from './DynamicGasPrice'
 
@@ -30,3 +35,31 @@ export const makeGetSignerOptions =
       aminoTypes: getAminoTypes(),
     }
   }
+
+/**
+ * cosmos-kit's `ChainWalletBase.getSigningStargateClient`, but over the chain's
+ * shared RPC transport (see `getCometClientForChainId`) instead of cosmos-kit's
+ * own endpoint list, so it uses the deployment's endpoints and fallbacks.
+ */
+export const getSigningStargateClientForChainWallet = async (
+  chainWallet: {
+    chainId: string
+    chainName: string
+    offlineSigner?: OfflineSigner
+    initOfflineSigner: () => Promise<void>
+  },
+  queryClient: IQueryClient
+): Promise<SigningStargateClient> => {
+  if (!chainWallet.offlineSigner) {
+    await chainWallet.initOfflineSigner()
+  }
+  if (!chainWallet.offlineSigner) {
+    throw new Error('Wallet signer is not available.')
+  }
+
+  return await getSigningStargateClientForChainId(
+    chainWallet.chainId,
+    chainWallet.offlineSigner,
+    makeGetSignerOptions(queryClient)(chainWallet.chainName)
+  )
+}
