@@ -1,5 +1,7 @@
 import type { RpcClient } from '@cosmjs/tendermint-rpc'
 
+import { EndpointPool } from './EndpointPool'
+
 type JsonRpcRequest = Parameters<RpcClient['execute']>[0]
 type JsonRpcSuccessResponse = Awaited<ReturnType<RpcClient['execute']>>
 
@@ -78,18 +80,6 @@ type QueuedCall = {
   reject: (error: unknown) => void
 }
 
-type EndpointState = {
-  url: string
-  /**
-   * Consecutive failures, reset by a successful response.
-   */
-  failures: number
-  /**
-   * Time (ms since epoch) before which no request is sent to this endpoint.
-   */
-  coolDownUntil: number
-}
-
 class BadStatusError extends Error {
   constructor(readonly status: number) {
     // Same message as cosmjs so existing error matching still applies.
@@ -99,8 +89,6 @@ class BadStatusError extends Error {
 
 const isBroadcast = (request: JsonRpcRequest) =>
   request.method.startsWith('broadcast_tx')
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /**
  * A JSON-RPC over HTTP transport for cosmjs Comet/Tendermint clients that
@@ -114,7 +102,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  * - HTTP 429, 502, 503, 504, network errors, timeouts and HTTP 200 responses
  *   whose body is not JSON cool the endpoint down
  *   (honouring `Retry-After` when readable, otherwise exponential backoff with
- *   jitter) and send the batch to the next endpoint that is not cooling down.
+ *   jitter; the cool-downs are kept by an `EndpointPool`) and send the batch
+ *   to the next endpoint that is not cooling down.
  *   When every endpoint is cooling down, the batch waits for the first one to
  *   recover. After `maxAttempts` sends, the batch's calls reject with the last
  *   error, e.g. `Bad status on response: 429`.
@@ -129,7 +118,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
  */
 export class ResilientRpcClient implements RpcClient {
   private readonly options: ResilientRpcClientOptions
-  private readonly endpoints: EndpointState[]
+  private readonly endpoints: EndpointPool
 
   private queue: QueuedCall[] = []
   private broadcastQueue: QueuedCall[] = []
@@ -177,11 +166,12 @@ export class ResilientRpcClient implements RpcClient {
       throw new Error('maxConcurrentRequests must be a safe integer >= 1')
     }
 
-    this.endpoints = endpoints.map((url) => ({
-      url,
-      failures: 0,
-      coolDownUntil: 0,
-    }))
+    this.endpoints = new EndpointPool(endpoints, {
+      baseBackoffMs: this.options.baseBackoffMs,
+      maxBackoffMs: this.options.maxBackoffMs,
+      maxRetryAfterMs: this.options.maxRetryAfterMs,
+      random: this.options.random,
+    })
   }
 
   execute(request: JsonRpcRequest): Promise<JsonRpcSuccessResponse> {
@@ -258,7 +248,7 @@ export class ResilientRpcClient implements RpcClient {
     let lastError: unknown
 
     for (let attempt = 1; attempt <= this.options.maxAttempts; attempt++) {
-      const endpoint = await this.nextEndpoint()
+      const endpoint = await this.endpoints.next()
 
       // One deadline covers both the request and reading the response body,
       // so neither a silent endpoint nor a stalled body can hold a request
@@ -291,7 +281,7 @@ export class ResilientRpcClient implements RpcClient {
           ])
         } catch (error) {
           lastError = timedOut ? new Error(timeoutMessage) : error
-          this.markFailure(endpoint)
+          this.endpoints.markFailure(endpoint)
           // A broadcast may have reached the node, so do not send it again.
           if (broadcast) {
             break
@@ -301,7 +291,10 @@ export class ResilientRpcClient implements RpcClient {
 
         if (RETRYABLE_STATUSES.includes(response.status)) {
           lastError = new BadStatusError(response.status)
-          this.markFailure(endpoint, response.headers?.get?.('retry-after'))
+          this.endpoints.markFailure(
+            endpoint,
+            response.headers?.get?.('retry-after')
+          )
           // Only a 429 guarantees the node did not process a broadcast.
           if (broadcast && response.status !== 429) {
             break
@@ -328,7 +321,7 @@ export class ResilientRpcClient implements RpcClient {
                   error instanceof Error ? error.message : String(error)
                 }`
               )
-          this.markFailure(endpoint)
+          this.endpoints.markFailure(endpoint)
           // A broadcast may have reached the node, so do not send it again.
           if (broadcast) {
             break
@@ -336,7 +329,7 @@ export class ResilientRpcClient implements RpcClient {
           continue
         }
 
-        endpoint.failures = 0
+        this.endpoints.markSuccess(endpoint)
         this.settle(batch, raw)
         return
       } finally {
@@ -396,69 +389,5 @@ export class ResilientRpcClient implements RpcClient {
         } as JsonRpcSuccessResponse)
       }
     }
-  }
-
-  /**
-   * The first endpoint in list order that is not cooling down. If all are
-   * cooling down, wait until the earliest one recovers.
-   */
-  private async nextEndpoint(): Promise<EndpointState> {
-    while (true) {
-      const now = Date.now()
-      const available = this.endpoints.find(
-        ({ coolDownUntil }) => coolDownUntil <= now
-      )
-      if (available) {
-        return available
-      }
-
-      const earliest = Math.min(
-        ...this.endpoints.map(({ coolDownUntil }) => coolDownUntil)
-      )
-      await sleep(earliest - now)
-    }
-  }
-
-  private markFailure(endpoint: EndpointState, retryAfter?: string | null) {
-    endpoint.failures++
-
-    const coolDownMs =
-      this.parseRetryAfter(retryAfter) ??
-      Math.min(
-        this.options.maxBackoffMs,
-        this.options.baseBackoffMs * 2 ** (endpoint.failures - 1)
-      ) *
-        (0.5 + this.options.random() / 2)
-
-    // Whole milliseconds, because timers cannot wait for a fraction of one.
-    endpoint.coolDownUntil = Math.max(
-      endpoint.coolDownUntil,
-      Date.now() + Math.ceil(coolDownMs)
-    )
-  }
-
-  /**
-   * Parse a `Retry-After` header (delta seconds or HTTP date) into a delay in
-   * milliseconds, capped at `maxRetryAfterMs`. Returns undefined if it is
-   * absent or unreadable.
-   */
-  private parseRetryAfter(value?: string | null): number | undefined {
-    if (!value) {
-      return
-    }
-
-    let ms: number
-    const trimmed = value.trim()
-    if (/^\d+(\.\d+)?$/.test(trimmed)) {
-      ms = Number(trimmed) * 1000
-    } else {
-      const date = Date.parse(trimmed)
-      if (isNaN(date)) {
-        return
-      }
-      ms = Math.max(0, date - Date.now())
-    }
-
-    return Math.min(ms, this.options.maxRetryAfterMs)
   }
 }
