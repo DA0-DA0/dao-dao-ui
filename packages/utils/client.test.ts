@@ -1,4 +1,5 @@
 import { toBase64 } from '@cosmjs/encoding'
+import type { OfflineSigner } from '@cosmjs/proto-signing'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { QueryBalanceResponse } from '@dao-dao/types/protobuf/codegen/cosmos/bank/v1beta1/query'
@@ -6,6 +7,10 @@ import { QueryBalanceResponse } from '@dao-dao/types/protobuf/codegen/cosmos/ban
 import {
   ChainClientRouter,
   cosmosProtoRpcClientRouter,
+  getCometClientForChainId,
+  getSecretSigningCosmWasmClientForChainId,
+  getSigningCosmWasmClientForChainId,
+  getSigningStargateClientForChainId,
   ibcProtoRpcClientRouter,
 } from './client'
 
@@ -17,6 +22,17 @@ const testRpcs: Record<string, string[]> = {
   'failover-1': ['https://a.test', 'https://b.test'],
   'retry-1': ['https://a.test'],
   'shared-1': ['https://a.test'],
+}
+
+/**
+ * Add a made-up chain with endpoints A and B, so a test starts with a new
+ * Comet client and no cool-downs.
+ */
+let signingChainCount = 0
+const newChain = () => {
+  const chainId = `signing-${signingChainCount++}`
+  testRpcs[chainId] = ['https://a.test', 'https://b.test']
+  return chainId
 }
 
 vi.mock('./chain', async (importOriginal) => ({
@@ -80,7 +96,7 @@ test('a failed connect is not cached and the next call connects again', async ()
   expect(handleConnect).toHaveBeenCalledTimes(2)
 })
 
-describe('protobuf RPC routers', () => {
+describe('RPC clients over the shared transport', () => {
   type JsonRpcRequest = {
     jsonrpc: '2.0'
     id: number
@@ -145,13 +161,14 @@ describe('protobuf RPC routers', () => {
       call: Call,
       index: number
     ) =>
+      | Response
       | { status: number; headers?: Record<string, string> }
       | ((request: JsonRpcRequest) => unknown)
   ) => {
     const calls: Call[] = []
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string, init: RequestInit) => {
+      vi.fn(async (url: string, init: RequestInit): Promise<Response> => {
         // An unbatched client sends a single object instead of an array.
         const body = JSON.parse(init.body as string)
         const call = {
@@ -161,6 +178,9 @@ describe('protobuf RPC routers', () => {
         }
         calls.push(call)
         const answer = respond(call, calls.length - 1)
+        if (answer instanceof Response) {
+          return answer
+        }
         if (typeof answer !== 'function') {
           return new Response('', answer)
         }
@@ -285,5 +305,213 @@ describe('protobuf RPC routers', () => {
       ['status'],
       ['abci_query', 'abci_query'],
     ])
+  })
+  describe('signing clients', () => {
+    // A signer is only needed to sign, which these tests do not do.
+    const signer = {} as OfflineSigner
+    const txBytes = new Uint8Array([1, 2, 3])
+    const HASH_A = 'AA'.repeat(32)
+    const HASH_B = 'BB'.repeat(32)
+
+    const broadcastResult = (hash: string) => ({
+      code: 0,
+      data: '',
+      log: '',
+      codespace: '',
+      hash,
+    })
+
+    const txSearchResult = (hash?: string) =>
+      hash
+        ? {
+            txs: [
+              {
+                hash,
+                height: '101',
+                index: 0,
+                tx: toBase64(txBytes),
+                tx_result: {
+                  code: 0,
+                  data: '',
+                  log: '',
+                  events: [],
+                  gas_wanted: '100',
+                  gas_used: '90',
+                },
+              },
+            ],
+            total_count: '1',
+          }
+        : { txs: [], total_count: '0' }
+
+    const isBroadcast = (call: Call) =>
+      call.requests.some(({ method }) => method.startsWith('broadcast_tx'))
+
+    /**
+     * Broadcast requests sent to each endpoint.
+     */
+    const broadcastsPerUrl = (calls: Call[]) =>
+      calls
+        .filter(isBroadcast)
+        .reduce(
+          (counts, { url }) => ({ ...counts, [url]: (counts[url] ?? 0) + 1 }),
+          {} as Record<string, number>
+        )
+
+    /**
+     * Answer every call, with each endpoint's hash for broadcasts and the
+     * transaction for searches.
+     */
+    const answerAll =
+      (hash: string, found = true) =>
+      (request: JsonRpcRequest) =>
+        request.method === 'status'
+          ? status
+          : request.method.startsWith('broadcast_tx')
+            ? broadcastResult(hash)
+            : request.method === 'tx_search'
+              ? txSearchResult(found ? hash : undefined)
+              : balanceResult('1')
+
+    const broadcast = async (chainId: string) => {
+      const client = await getSigningStargateClientForChainId(chainId, signer)
+      return await client.broadcastTx(txBytes, 10_000, 100)
+    }
+
+    test('signing clients share the chain transport with read queries', async () => {
+      const calls = stubFetch(() => answerQueries())
+
+      const chainId = newChain()
+      const cometClient = await run(getCometClientForChainId(chainId))
+      const [cosmWasm, stargate, secret] = await run(
+        Promise.all([
+          getSigningCosmWasmClientForChainId(chainId, signer),
+          getSigningStargateClientForChainId(chainId, signer),
+          getSecretSigningCosmWasmClientForChainId(
+            chainId,
+            signer,
+            {},
+            {
+              url: 'https://rest.test',
+              chainId,
+            }
+          ),
+        ])
+      )
+
+      // One version probe for the chain, however many clients are made.
+      expect(calls.map(methods)).toEqual([['status']])
+      for (const client of [cosmWasm, stargate, secret]) {
+        expect(
+          (
+            client as unknown as { forceGetCometClient: () => unknown }
+          ).forceGetCometClient()
+        ).toBe(cometClient)
+      }
+    })
+
+    test('a query before the broadcast fails over to the next endpoint', async () => {
+      const calls = stubFetch(({ url, requests }) =>
+        url === 'https://a.test' &&
+        requests.some(({ method }) => method === 'abci_query')
+          ? { status: 503 }
+          : answerQueries('5')
+      )
+
+      const client = await run(
+        getSigningStargateClientForChainId(newChain(), signer)
+      )
+      const balance = await run(client.getBalance('juno1test', 'ujuno'))
+
+      expect(balance).toEqual({ denom: 'ujuno', amount: '5' })
+      expect(calls.map((call) => [call.url, methods(call)])).toEqual([
+        ['https://a.test', ['status']],
+        ['https://a.test', ['abci_query']],
+        ['https://b.test', ['abci_query']],
+      ])
+    })
+
+    test.each([
+      ['502', () => ({ status: 502 }), 'Bad status on response: 502'],
+      ['503', () => ({ status: 503 }), 'Bad status on response: 503'],
+      ['504', () => ({ status: 504 }), 'Bad status on response: 504'],
+      [
+        'a body that is not JSON',
+        () => new Response('<html>Too busy</html>', { status: 200 }),
+        'RPC response was not valid JSON',
+      ],
+      [
+        'a network error',
+        () => {
+          throw new TypeError('Failed to fetch')
+        },
+        'Failed to fetch',
+      ],
+    ] as const)(
+      'a broadcast answered with %s is rejected and sent nowhere else',
+      async (_name, fail, message) => {
+        const calls = stubFetch((call) =>
+          call.url === 'https://a.test' && isBroadcast(call)
+            ? fail()
+            : answerAll(call.url === 'https://a.test' ? HASH_A : HASH_B)
+        )
+
+        await expect(run(broadcast(newChain()))).rejects.toThrow(message)
+
+        expect(broadcastsPerUrl(calls)).toEqual({ 'https://a.test': 1 })
+        // Nothing is polled for a broadcast that failed.
+        expect(calls.flatMap(methods)).not.toContain('tx_search')
+      }
+    )
+
+    test('a broadcast rate-limited by one endpoint is sent once to the next', async () => {
+      const calls = stubFetch((call) =>
+        call.url === 'https://a.test' && isBroadcast(call)
+          ? { status: 429 }
+          : answerAll(call.url === 'https://a.test' ? HASH_A : HASH_B)
+      )
+
+      const result = await run(broadcast(newChain()))
+
+      expect(result.transactionHash).toBe(HASH_B)
+      expect(result.code).toBe(0)
+      expect(broadcastsPerUrl(calls)).toEqual({
+        'https://a.test': 1,
+        'https://b.test': 1,
+      })
+    })
+
+    test('confirmation polling fails over after a successful broadcast', async () => {
+      const calls = stubFetch(({ url, requests }) =>
+        url === 'https://a.test' &&
+        requests.some(({ method }) => method === 'tx_search')
+          ? { status: 503 }
+          : answerAll(HASH_A)
+      )
+
+      const result = await run(broadcast(newChain()))
+
+      expect(result.transactionHash).toBe(HASH_A)
+      expect(result.height).toBe(101)
+      expect(broadcastsPerUrl(calls)).toEqual({ 'https://a.test': 1 })
+      expect(
+        calls
+          .filter((call) => methods(call).includes('tx_search'))
+          .map(({ url }) => url)
+      ).toEqual(['https://a.test', 'https://b.test'])
+    })
+
+    test('a broadcast that is never found times out without another broadcast', async () => {
+      const calls = stubFetch(() => answerAll(HASH_A, false))
+
+      await expect(run(broadcast(newChain()))).rejects.toThrow(
+        `Transaction with ID ${HASH_A} was submitted but was not yet found on the chain.`
+      )
+
+      expect(broadcastsPerUrl(calls)).toEqual({ 'https://a.test': 1 })
+      expect(
+        calls.filter((call) => methods(call).includes('tx_search')).length
+      ).toBeGreaterThan(1)
+    })
   })
 })

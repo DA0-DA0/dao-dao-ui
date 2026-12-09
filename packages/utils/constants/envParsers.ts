@@ -188,8 +188,9 @@ export type ChainEndpointOverride = {
   rpc?: string
   rest?: string
   /**
-   * RPC endpoints tried, in order, after the preferred RPC for read queries.
-   * Replaces the built-in free fallbacks for the chain; empty drops them.
+   * RPC endpoints tried, in order, after the preferred RPC for read queries and
+   * wallet transactions. Replaces the built-in free fallbacks for the chain;
+   * empty drops them.
    */
   rpcFallbacks?: string[]
 }
