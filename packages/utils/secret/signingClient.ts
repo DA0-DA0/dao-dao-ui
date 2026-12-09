@@ -16,7 +16,7 @@ import {
   wasmTypes,
 } from '@cosmjs/cosmwasm-stargate'
 import { sha256 } from '@cosmjs/crypto'
-import { toBech32, toHex } from '@cosmjs/encoding'
+import { toHex } from '@cosmjs/encoding'
 import { OfflineSigner, Registry } from '@cosmjs/proto-signing'
 import {
   AminoTypes,
@@ -45,6 +45,8 @@ import {
   secretAminoConverters,
   secretProtoRegistry,
 } from '@dao-dao/types/protobuf'
+
+import { secretAddressFromBytesOrBech32 } from './address'
 
 const isDeliverTxFailure = (result: TxResponse) => !!result.code
 const createDeliverTxResponseErrorMessage = (result: TxResponse) =>
@@ -230,9 +232,7 @@ export class SecretSigningCosmWasmClient extends SigningCosmWasmClient {
     return {
       address: retrievedAddress,
       codeId: Number(contractInfo.code_id),
-      creator: contractInfo.creator
-        ? toBech32('secret', contractInfo.creator)
-        : '',
+      creator: secretAddressFromBytesOrBech32(contractInfo.creator),
       admin: contractInfo.admin || undefined,
       label: contractInfo.label,
       ibcPortId: contractInfo.ibc_port_id || undefined,
