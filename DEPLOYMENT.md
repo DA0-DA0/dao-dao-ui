@@ -381,12 +381,17 @@ the build.
 **Two services must match your indexer.**
 
 - Websocket (live updates). Set `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST` to a
-  websocket fed by your indexer. If you leave DAO DAO's websocket, it sends
-  nothing for your chain, so the app does not wait for it: after a vote the
-  page refreshes after a short delay instead of live. There is one websocket
-  per deployment, so a deployment that mixes DAO DAO's indexer (for example for
-  Terra) with your own websocket gets no live updates on the DAO DAO-indexed
-  chains; set the websocket to `none` there instead.
+  websocket fed by your indexer. There is one websocket per deployment, and the
+  app relies on it only for chains whose indexer is run by the same party. DAO
+  DAO's websocket (the default, or any host under `daodao.zone` or
+  `indexer.zone`) is relied on for chains read from DAO DAO's indexer. A host
+  you set yourself is treated as yours and is relied on for chains read from
+  your indexer: chains with an entry in `NEXT_PUBLIC_CHAIN_INDEXERS`, or every
+  chain when `NEXT_PUBLIC_INDEXER_URL` is your own. On every other chain the
+  app does not wait for live events: a proposal page refreshes a few seconds
+  after you vote and every 30 seconds. So a deployment that keeps DAO DAO's
+  indexer for Terra and sets its own websocket works on Terra, without live
+  updates there.
 - Search. DAO and proposal search uses one Meilisearch host for every indexed
   chain. If search is on, your Meilisearch must hold the indexes
   `<chain ID>_daos`, `<chain ID>_proposals` and `<chain ID>_gov-proposals`;
@@ -676,7 +681,7 @@ rebuild; **server** values are read by the server at run time.
 | `NEXT_PUBLIC_INDEXER_URL`                                                                          | No                      | `https://indexer.daodao.zone`                                  | `none` turns DAO DAO's indexer off for every chain without its own entry in `NEXT_PUBLIC_CHAIN_INDEXERS`, and the websocket off unless you run your own for those chains               | build  |
 | `NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`                                                           | No                      | empty                                                          | Listed chains are read from the chain directly                                                                                                                                         | build  |
 | `NEXT_PUBLIC_CHAIN_INDEXERS`                                                                       | No                      | empty                                                          | Only DAO DAO's indexer is used. Each entry turns on your own indexer for a chain ([3.4](#34-your-own-indexer-for-a-chain-optional))                                                    | build  |
-| `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST`                                                               | No                      | `ws.indexer.zone`                                              | `none` turns live updates off                                                                                                                                                          | build  |
+| `NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST`                                                               | No                      | `ws.indexer.zone`                                              | `none` turns live updates off. Your own host is only relied on for chains read from your own indexer ([3.4](#34-your-own-indexer-for-a-chain-optional))                                | build  |
 | `NEXT_PUBLIC_WEB_SOCKET_PUSHER_APP_KEY`                                                            | No                      | `daodao`                                                       |                                                                                                                                                                                        | build  |
 | `NEXT_PUBLIC_WEB_SOCKET_PUSHER_PORT`                                                               | No                      | `443`                                                          |                                                                                                                                                                                        | build  |
 | `NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE`                                                                | Recommended             | `https://ipfs.daodao.zone/ipfs/PATH`                           | Cannot be turned off                                                                                                                                                                   | build  |

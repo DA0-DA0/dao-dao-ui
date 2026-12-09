@@ -7,6 +7,7 @@
 import { isValidUrl } from '../isValidUrl'
 import {
   EnvConfigError,
+  isDaoDaoHost,
   isEnvDisabled,
   isEnvSet,
   isEnvUrlSet,
@@ -165,11 +166,12 @@ if (!isEnvDisabled(webSocketPusherHost) && webSocketPusherHost.includes('/')) {
     `"${webSocketPusherHost}" must be a host name without a scheme or path.`
   )
 }
-// True when the operator set a websocket host other than DAO DAO's (and not
-// `none`), so it can serve the chains of the operator's own indexers.
+// True when the websocket host is the operator's own: set, not `none`, and not
+// one of DAO DAO's hosts. It then serves the chains whose indexer the operator
+// runs, and DAO DAO's websocket serves the chains read from DAO DAO's indexer
+// (see `chainHasWebSocket`).
 export const WEB_SOCKET_PUSHER_HOST_IS_CUSTOM =
-  !isEnvDisabled(webSocketPusherHost) &&
-  webSocketPusherHost !== DEFAULT_WEB_SOCKET_PUSHER_HOST
+  !isEnvDisabled(webSocketPusherHost) && !isDaoDaoHost(webSocketPusherHost)
 export const WEB_SOCKET_PUSHER_HOST: string | undefined = isEnvDisabled(
   webSocketPusherHost
 )

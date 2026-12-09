@@ -242,8 +242,9 @@ export const useOnDaoWebSocketMessage = <D = any>(
     ...response,
     listening:
       // Unless the websocket serves this chain and the indexer is caught up,
-      // mark as not listening so the fallback refreshes instead. A chain served
-      // by the operator's own indexer gets no events from DAO DAO's websocket.
+      // mark as not listening so the fallback and polling refresh instead. The
+      // websocket only serves a chain when the same party (DAO DAO or the
+      // operator) runs the chain's indexer.
       !chainHasWebSocket(chainId) ||
       indexerUp.loading ||
       indexerUp.errored ||

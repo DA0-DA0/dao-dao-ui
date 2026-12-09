@@ -199,6 +199,78 @@ describe('websocket for a chain with an operator indexer', () => {
   })
 })
 
+describe('which chains the websocket serves', () => {
+  const OPERATOR_WS = 'ws.example.org'
+
+  test("daodao.zone's real configuration serves every chain", async () => {
+    const c = await load({
+      NEXT_PUBLIC_INDEXER_URL: 'https://indexer.daodao.zone',
+      NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST: 'ws.daodao.zone',
+    })
+    expect(c.WEB_SOCKET_PUSHER_HOST).toBe('ws.daodao.zone')
+    expect(c.chainHasWebSocket(TERRA)).toBe(true)
+    expect(c.chainHasWebSocket(HUB)).toBe(true)
+    expect(c.SUPPORTED_CHAINS.length).toBeGreaterThan(0)
+    for (const { chainId } of c.SUPPORTED_CHAINS) {
+      expect([chainId, c.chainHasWebSocket(chainId)]).toEqual([chainId, true])
+    }
+  })
+
+  test('an operator websocket does not serve chains on DAO DAO indexer', async () => {
+    const c = await load({ NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST: OPERATOR_WS })
+    expect(c.WEB_SOCKET_PUSHER_HOST).toBe(OPERATOR_WS)
+    expect(c.chainHasWebSocket(TERRA)).toBe(false)
+    expect(c.chainHasWebSocket(HUB)).toBe(false)
+  })
+
+  test('a mixed deployment relies on the operator websocket only for its own indexer', async () => {
+    const c = await load({
+      NEXT_PUBLIC_CHAIN_INDEXERS: hubIndexer(),
+      NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST: OPERATOR_WS,
+    })
+    expect(c.chainHasWebSocket(HUB)).toBe(true)
+    expect(c.chainHasWebSocket(TERRA)).toBe(false)
+  })
+
+  test('a fully self-hosted deployment is served on every chain', async () => {
+    const c = await load({
+      NEXT_PUBLIC_INDEXER_URL: OPERATOR_URL,
+      NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST: OPERATOR_WS,
+    })
+    expect(c.chainHasWebSocket(TERRA)).toBe(true)
+    expect(c.chainHasWebSocket(HUB)).toBe(true)
+  })
+
+  test('DAO DAO websocket does not serve an operator indexer URL', async () => {
+    const c = await load({ NEXT_PUBLIC_INDEXER_URL: OPERATOR_URL })
+    expect(c.WEB_SOCKET_PUSHER_HOST).toBe('ws.indexer.zone')
+    expect(c.chainHasWebSocket(TERRA)).toBe(false)
+  })
+
+  test('an entry pointing at DAO DAO indexer is served by DAO DAO websocket', async () => {
+    const entry = hubIndexer('tx', 'https://indexer.daodao.zone/cosmoshub-4')
+    const daoDao = await load({ NEXT_PUBLIC_CHAIN_INDEXERS: entry })
+    expect(daoDao.chainHasWebSocket(HUB)).toBe(true)
+
+    const operator = await load({
+      NEXT_PUBLIC_CHAIN_INDEXERS: entry,
+      NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST: OPERATOR_WS,
+    })
+    expect(operator.chainHasWebSocket(HUB)).toBe(false)
+  })
+
+  test('a chain with its indexer turned off', async () => {
+    const daoDao = await load({ NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS: TERRA })
+    expect(daoDao.chainHasWebSocket(TERRA)).toBe(true)
+
+    const operator = await load({
+      NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS: TERRA,
+      NEXT_PUBLIC_WEB_SOCKET_PUSHER_HOST: OPERATOR_WS,
+    })
+    expect(operator.chainHasWebSocket(TERRA)).toBe(false)
+  })
+})
+
 describe('invalid operator indexers fail at load', () => {
   test.each([
     [

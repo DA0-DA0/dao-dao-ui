@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   EnvConfigError,
+  isDaoDaoHost,
   isEnvDisabled,
   isEnvSet,
   isEnvUrlSet,
@@ -42,6 +43,30 @@ describe('parseEnvString and isEnvDisabled', () => {
     expect(isEnvUrlSet('pfpk.example.com')).toBe(false)
     expect(isEnvUrlSet('none')).toBe(false)
     expect(isEnvUrlSet(undefined)).toBe(false)
+  })
+})
+
+describe('isDaoDaoHost', () => {
+  test.each([
+    'ws.indexer.zone',
+    'ws.daodao.zone',
+    'indexer.daodao.zone',
+    'daodao.zone',
+    'indexer.zone',
+    'WS.Indexer.Zone',
+    ' ws.indexer.zone ',
+  ])('%s is DAO DAO', (host) => {
+    expect(isDaoDaoHost(host)).toBe(true)
+  })
+
+  test.each([
+    'ws.example.org',
+    'notdaodao.zone',
+    'evil-indexer.zone',
+    'daodao.zone.example.org',
+    '',
+  ])('"%s" is not DAO DAO', (host) => {
+    expect(isDaoDaoHost(host)).toBe(false)
   })
 })
 
