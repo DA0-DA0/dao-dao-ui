@@ -11,6 +11,7 @@ import {
   commandModalVisibleAtom,
   indexerQueries,
   miscQueries,
+  retrySearchQuery,
   walletChainIdAtom,
 } from '@dao-dao/state'
 import {
@@ -126,6 +127,9 @@ export const Home: NextPage<StatefulHomeProps> = ({
       return typeof queryFn === 'function' ? queryFn(ctx) : queryFn
     },
     enabled: searchEnabled,
+    // Do not retry when the search host has no index for this chain, so the
+    // unavailable message shows right away.
+    retry: retrySearchQuery,
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage &&

@@ -1511,6 +1511,7 @@
     "searchNftsPlaceholder": "Find an NFT...",
     "searchPlaceholder": "Search...",
     "searchProposalsPlaceholder": "Search proposals...",
+    "searchUnavailableForChain": "Search is not available for this chain.",
     "searchValidatorsPlaceholder": "Find a validator...",
     "selectExistingProposalBelow": "Select an existing proposal below.",
     "selectPressChain": "Each post will be minted as an NFT on this chain and then deposited into the DAO's treasury.",

@@ -1,10 +1,10 @@
-import { HowToVoteRounded } from '@mui/icons-material'
+import { HowToVoteRounded, WarningRounded } from '@mui/icons-material'
 import clsx from 'clsx'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ProposalListProps } from '@dao-dao/types'
-import { processError } from '@dao-dao/utils'
+import { isNoSearchForChainError, processError } from '@dao-dao/utils'
 
 import { useInfiniteScroll } from '../../hooks'
 import { Button } from '../buttons'
@@ -50,10 +50,15 @@ export const ProposalList = <T extends { proposalId: string }>({
     sections.length === 0 || !sections[sections.length - 1].defaultCollapsed
   )
 
+  // The search host has no index for this chain, so show that search is
+  // unavailable instead of an error.
+  const searchUnavailable = isNoSearchForChainError(error)
+
   // Show a readable message instead of the raw error, e.g. for a rate limit.
-  const errorMessage = error
-    ? processError(error, { forceCapture: false })
-    : undefined
+  const errorMessage =
+    error && !searchUnavailable
+      ? processError(error, { forceCapture: false })
+      : undefined
   const retryButton = retry && (
     <Button className="secondary" onClick={retry}>
       {t('button.retry')}
@@ -175,6 +180,11 @@ export const ProposalList = <T extends { proposalId: string }>({
         <LineLoaders lines={placeholderLoaders} type="proposal" />
       ) : errorMessage ? (
         <ErrorPage error={errorMessage}>{retryButton}</ErrorPage>
+      ) : searchUnavailable ? (
+        <NoContent
+          Icon={WarningRounded}
+          body={t('info.searchUnavailableForChain')}
+        />
       ) : (
         <NoContent
           Icon={HowToVoteRounded}

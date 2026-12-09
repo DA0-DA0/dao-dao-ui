@@ -433,7 +433,11 @@ the build.
 - Search. DAO and proposal search uses one Meilisearch host for every indexed
   chain. If search is on, your Meilisearch must hold the indexes
   `<chain ID>_daos`, `<chain ID>_proposals` and `<chain ID>_gov-proposals`;
-  otherwise set `NEXT_PUBLIC_SEARCH_HOST=none`.
+  otherwise set `NEXT_PUBLIC_SEARCH_HOST=none`. On a chain your Meilisearch
+  has no index for (for example Terra, if you keep DAO DAO's indexer for it),
+  the app treats search as unavailable: the chain's DAO list and proposal
+  search say so, and the command palette leaves that chain out. Other search
+  errors still show an error.
 
 **When your indexer is down or behind.** Pages that can read the chain instead
 (DAO pages, proposals, votes) do so. Features that only exist on the indexer
