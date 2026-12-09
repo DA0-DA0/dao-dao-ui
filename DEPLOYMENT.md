@@ -68,15 +68,15 @@ which chains and users the deployment serves and which accounts it bills to.
 
 ### Required
 
-| Input                                   | What it is                                                                                       | Ask the human? | Default if skipped                                                        | Where to get it                   | Variable                                                         |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
-| Public domain                           | The URL users open, with `https://` and no trailing slash                                        | Yes            | none, required                                                            | Your DNS                          | `NEXT_PUBLIC_SITE_URL`                                           |
-| Network                                 | Mainnet or testnet chains                                                                        | Yes            | none, required                                                            | Your decision                     | `NEXT_PUBLIC_MAINNET` (`true` or `false`)                        |
-| Chains to serve                         | Chain IDs from the [supported chain table](#supported-chains), separated by commas               | Yes            | Every supported chain of the network                                      | Your decision                     | `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`                                |
-| RPC and REST address per served chain   | Nodes the app and users' browsers query                                                          | Yes            | Public nodes built into the app (for example Polkachu for the Cosmos Hub) | A node provider or your own nodes | `NEXT_PUBLIC_CHAIN_ENDPOINTS`                                    |
-| WalletConnect project ID                | Lets mobile wallets connect                                                                      | Yes            | DAO DAO's project, which only works on DAO DAO's domains                  | [3.1](#31-walletconnect-reown)    | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`                           |
-| Upload storage provider and credentials | Where uploaded images and files are pinned to IPFS: `filebase`, `s3`, `pinata`, `kubo` or `none` | Yes            | Uploads turned off                                                        | [3.2](#32-upload-storage)         | `UPLOAD_PROVIDER` and the provider's variables                   |
-| Web3Auth (email and social login)       | Whether to offer Google, Apple, Discord and Twitter login, and the client ID and network         | Yes            | Not offered                                                               | [3.3](#33-web3auth-optional)      | `NEXT_PUBLIC_WEB3AUTH_CLIENT_ID`, `NEXT_PUBLIC_WEB3AUTH_NETWORK` |
+| Input                                   | What it is                                                                                       | Ask the human? | Default if skipped                                                        | Where to get it                   | Variable                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------- | ------------------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------- |
+| Public domain                           | The URL users open, with `https://` and no trailing slash                                        | Yes            | none, required                                                            | Your DNS                          | `NEXT_PUBLIC_SITE_URL`                                                |
+| Network                                 | Mainnet or testnet chains                                                                        | Yes            | none, required                                                            | Your decision                     | `NEXT_PUBLIC_MAINNET` (`true` or `false`)                             |
+| Chains to serve                         | Chain IDs from the [supported chain table](#supported-chains), separated by commas               | Yes            | Every supported chain of the network                                      | Your decision                     | `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`                                     |
+| RPC and REST address per served chain   | Nodes the app and users' browsers query                                                          | Yes            | Public nodes built into the app (for example Polkachu for the Cosmos Hub) | A node provider or your own nodes | `NEXT_PUBLIC_CHAIN_ENDPOINTS`, `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS` |
+| WalletConnect project ID                | Lets mobile wallets connect                                                                      | Yes            | DAO DAO's project, which only works on DAO DAO's domains                  | [3.1](#31-walletconnect-reown)    | `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`                                |
+| Upload storage provider and credentials | Where uploaded images and files are pinned to IPFS: `filebase`, `s3`, `pinata`, `kubo` or `none` | Yes            | Uploads turned off                                                        | [3.2](#32-upload-storage)         | `UPLOAD_PROVIDER` and the provider's variables                        |
+| Web3Auth (email and social login)       | Whether to offer Google, Apple, Discord and Twitter login, and the client ID and network         | Yes            | Not offered                                                               | [3.3](#33-web3auth-optional)      | `NEXT_PUBLIC_WEB3AUTH_CLIENT_ID`, `NEXT_PUBLIC_WEB3AUTH_NETWORK`      |
 
 About RPC and REST nodes: every chain in the supported chain table except
 Terra, Terra Classic and Regen runs without an indexer, so DAO pages, proposal
@@ -100,13 +100,44 @@ NEXT_PUBLIC_CHAIN_ENDPOINTS='{"cosmoshub-4":{"rpc":"https://rpc.example.org","re
 - The order is your `rpc`, your fallbacks in the order written,
   cosmos.directory, then the chain registry. Your list replaces the built-in
   free fallbacks for that chain; `[]` removes them without adding any.
-- At most five fallbacks per chain. With five, no public endpoint is used for
-  read queries.
+- At most five fallbacks per chain. To stop using cosmos.directory and the
+  chain registry, see [Use only your own nodes](#use-only-your-own-nodes).
 - An entry may set only `rpcFallbacks`, keeping the built-in preferred RPC.
 - Fallbacks apply to read queries. Wallet transactions use the chain's `rpc`,
   then cosmos.directory and the chain registry, as before.
 - There is no REST fallback list: the app does not switch between REST
   endpoints, so it uses the chain's `rest` only.
+
+#### Use only your own nodes
+
+Set `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none` to stop the app from using
+cosmos.directory (`rpc.cosmos.directory` and `rest.cosmos.directory`, a proxy
+in front of the chain registry's nodes) and the public nodes listed in the
+chain registry, for RPC and for REST. Unset keeps them at the end of the list.
+Any other value stops the build.
+
+- Each chain's RPC list is then its `rpc` followed by its fallbacks only. The
+  endpoints built into the app stay in use for any chain you do not give an
+  entry; to use only your own nodes for a chain, set its `rpc`, `rest` and
+  `rpcFallbacks` (`[]` for none):
+
+  ```bash
+  NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none
+  NEXT_PUBLIC_CHAIN_ENDPOINTS='{"cosmoshub-4":{"rpc":"https://rpc.example.org","rest":"https://rest.example.org","rpcFallbacks":[]}}'
+  ```
+
+- Every chain in the [supported chain table](#supported-chains) has a built-in
+  RPC and REST endpoint. A chain you name in `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`
+  that has neither a built-in nor a configured RPC stops the build.
+- Other chains the DAOs you serve touch (cross-chain accounts, other chains'
+  governance pages) need an entry too, or they stop working: the app shows an
+  error that no endpoint is configured for the chain. Chains reached only
+  through the chain registry, such as Stargaze and Secret Network mainnet, are
+  then left out of the chain governance list.
+- Secret Network also needs `rest`, because contracts there are run through
+  REST.
+- Wallet apps such as Keplr query their own nodes; this setting only covers
+  what the app itself calls.
 
 ### Optional
 
@@ -447,7 +478,8 @@ NEXT_PUBLIC_STARGAZE_NAMES_CONTRACT=stars1fx74nkqkw2748av8j7ew7r3xt9cgjqduwn8m0u
 A mistake in a new setting (bad JSON, an unknown chain ID, a URL without
 `http(s)://`, an allowlist with no chain of the chosen network, an indexer mode
 other than `tx` or `all`, a chain with its own indexer that is also in
-`NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`, more than five `rpcFallbacks`) stops
+`NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`, more than five `rpcFallbacks`, a
+served chain with no RPC while `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none`) stops
 the build with a message that starts with `Invalid <VARIABLE>`.
 
 ## 5. Deploy on Vercel
@@ -679,6 +711,7 @@ rebuild; **server** values are read by the server at run time.
 | `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`                                                                  | No                      | every supported chain                                          | Serves every chain of the network                                                                                                                                                      | build  |
 | `NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL`                                                       | No                      | `https://daodao.zone` or `https://testnet.daodao.zone`         | `none` hides the link on the not-supported page                                                                                                                                        | build  |
 | `NEXT_PUBLIC_CHAIN_ENDPOINTS`                                                                      | Recommended             | built-in endpoints                                             | Uses the built-in public endpoints. Each chain's `rpc` and `rest` replace the built-in ones, and `rpcFallbacks` (up to five) replaces the built-in free RPC fallbacks for read queries | build  |
+| `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS`                                                             | No                      | cosmos.directory and the chain registry are used               | `none` uses only the endpoints built into the app and those in `NEXT_PUBLIC_CHAIN_ENDPOINTS`, for RPC and REST ([use only your own nodes](#use-only-your-own-nodes))                   | build  |
 | `NEXT_PUBLIC_INDEXER_URL`                                                                          | No                      | `https://indexer.daodao.zone`                                  | `none` turns DAO DAO's indexer off for every chain without its own entry in `NEXT_PUBLIC_CHAIN_INDEXERS`, and the websocket off unless you run your own for those chains               | build  |
 | `NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`                                                           | No                      | empty                                                          | Listed chains are read from the chain directly                                                                                                                                         | build  |
 | `NEXT_PUBLIC_CHAIN_INDEXERS`                                                                       | No                      | empty                                                          | Only DAO DAO's indexer is used. Each entry turns on your own indexer for a chain ([3.4](#34-your-own-indexer-for-a-chain-optional))                                                    | build  |
@@ -775,21 +808,21 @@ DAOs you serve keep working with their cross-chain accounts on other chains.
 
 ### External services the app calls
 
-| Service                                                                                      | Run by           | Used for                                                                                                                    | Configurable                              |
-| -------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Indexer and websocket (`indexer.daodao.zone`, `ws.indexer.zone`)                             | DAO DAO          | Indexed chains, home stats, live updates                                                                                    | Yes                                       |
-| IPFS gateway (`ipfs.daodao.zone`)                                                            | DAO DAO          | IPFS content                                                                                                                | Yes                                       |
-| Image proxy (`img-proxy.daodao.zone`)                                                        | DAO DAO          | Non-IPFS images                                                                                                             | Yes                                       |
-| Profiles, key-value storage, inbox, Discord notifier, retroactive compensation               | DAO DAO          | Optional features. The server also calls the profile service's `/auth` route to check upload logins when `UPLOAD_AUTH=pfpk` | Yes                                       |
-| Search (`search.indexer.zone`)                                                               | DAO DAO          | Search                                                                                                                      | Yes                                       |
-| Analytics (`vis.daodao.zone`)                                                                | DAO DAO          | Analytics                                                                                                                   | Yes                                       |
-| RPC and REST nodes (Polkachu, publicnode and others), `cosmos.directory`, the chain registry | Public providers | Chain data                                                                                                                  | Yes (RPC fallbacks for read queries only) |
-| Skip API (`api.skip.build`)                                                                  | Skip             | Token prices and routes                                                                                                     | No                                        |
-| Osmosis, Astroport and White Whale price APIs                                                | Those projects   | Token prices                                                                                                                | No                                        |
-| Stargaze GraphQL API                                                                         | Stargaze         | NFTs and names                                                                                                              | Yes                                       |
-| WalletConnect relay (`relay.walletconnect.org`)                                              | Reown            | Mobile wallets                                                                                                              | Project ID only                           |
-| Web3Auth                                                                                     | Web3Auth         | Social login                                                                                                                | Yes                                       |
-| Average color (`fac.withoutdoing.com`)                                                       | third party      | DAO accent colors                                                                                                           | Yes                                       |
+| Service                                                                                      | Run by           | Used for                                                                                                                    | Configurable                                                                                                   |
+| -------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Indexer and websocket (`indexer.daodao.zone`, `ws.indexer.zone`)                             | DAO DAO          | Indexed chains, home stats, live updates                                                                                    | Yes                                                                                                            |
+| IPFS gateway (`ipfs.daodao.zone`)                                                            | DAO DAO          | IPFS content                                                                                                                | Yes                                                                                                            |
+| Image proxy (`img-proxy.daodao.zone`)                                                        | DAO DAO          | Non-IPFS images                                                                                                             | Yes                                                                                                            |
+| Profiles, key-value storage, inbox, Discord notifier, retroactive compensation               | DAO DAO          | Optional features. The server also calls the profile service's `/auth` route to check upload logins when `UPLOAD_AUTH=pfpk` | Yes                                                                                                            |
+| Search (`search.indexer.zone`)                                                               | DAO DAO          | Search                                                                                                                      | Yes                                                                                                            |
+| Analytics (`vis.daodao.zone`)                                                                | DAO DAO          | Analytics                                                                                                                   | Yes                                                                                                            |
+| RPC and REST nodes (Polkachu, publicnode and others), `cosmos.directory`, the chain registry | Public providers | Chain data                                                                                                                  | Yes (RPC fallbacks; `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none` drops cosmos.directory and the chain registry) |
+| Skip API (`api.skip.build`)                                                                  | Skip             | Token prices and routes                                                                                                     | No                                                                                                             |
+| Osmosis, Astroport and White Whale price APIs                                                | Those projects   | Token prices                                                                                                                | No                                                                                                             |
+| Stargaze GraphQL API                                                                         | Stargaze         | NFTs and names                                                                                                              | Yes                                                                                                            |
+| WalletConnect relay (`relay.walletconnect.org`)                                              | Reown            | Mobile wallets                                                                                                              | Project ID only                                                                                                |
+| Web3Auth                                                                                     | Web3Auth         | Social login                                                                                                                | Yes                                                                                                            |
+| Average color (`fac.withoutdoing.com`)                                                       | third party      | DAO accent colors                                                                                                           | Yes                                                                                                            |
 
 ### SDA differences
 

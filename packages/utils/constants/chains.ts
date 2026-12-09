@@ -19,6 +19,7 @@ import _ALL_CODE_IDS from './codeIds.json'
 import {
   CHAIN_ENDPOINT_OVERRIDES,
   CHAIN_INDEXER_OVERRIDES,
+  CHAIN_REGISTRY_ENDPOINTS_ENABLED,
   INDEXER_DISABLED_CHAIN_IDS,
   INDEXER_URL,
   MAINNET,
@@ -28,6 +29,7 @@ import { EnvConfigError } from './envParsers'
 import { TEST_ENV } from './other'
 import _ALL_POLYTONE from './polytone.json'
 import { chains, convertChainRegistryChainToAnyChain } from './registry'
+import { RPC_FALLBACK_ENDPOINTS } from './rpc'
 
 const ALL_CODE_HASHES = _ALL_CODE_HASHES as unknown as Partial<
   Record<ChainId, Partial<Record<ContractVersion, CodeHashConfig>>>
@@ -884,6 +886,14 @@ export const GAS_OVERRIDES: Partial<
 // The chains not to show in the governance UI.
 const NO_GOV_CHAIN_IDS = ['noble-1']
 
+/**
+ * Whether a chain has an RPC endpoint other than cosmos.directory and the chain
+ * registry: a preferred RPC in `CHAIN_ENDPOINTS` or a fallback in
+ * `RPC_FALLBACK_ENDPOINTS`.
+ */
+const hasConfiguredRpc = (chainId: string): boolean =>
+  !!CHAIN_ENDPOINTS[chainId]?.rpc || !!RPC_FALLBACK_ENDPOINTS[chainId]?.length
+
 const convertChainToBaseChainConfig = (
   chain: AnyChain
 ): BaseChainConfig | undefined => {
@@ -892,11 +902,13 @@ const convertChainToBaseChainConfig = (
     return
   }
 
-  // Skip if no RPC exists for chain. Can't use `getRpcForChainId` helper
+  // Skip if no RPC exists for chain. Can't use `getRpcsForChainId` helper
   // because that file depends on this one. Yay circular dependencies.
   if (
-    !CHAIN_ENDPOINTS[chain.chainId]?.rpc &&
-    !chain.chainRegistry?.apis?.rpc?.length
+    !hasConfiguredRpc(chain.chainId) &&
+    !(
+      CHAIN_REGISTRY_ENDPOINTS_ENABLED && chain.chainRegistry?.apis?.rpc?.length
+    )
   ) {
     return
   }
@@ -1034,6 +1046,28 @@ export let CONFIGURED_CHAINS: BaseChainConfig[] = [
  */
 export const ENABLED_CHAIN_IDS: ReadonlySet<string> | undefined =
   SUPPORTED_CHAIN_ID_ALLOWLIST && new Set(SUPPORTED_CHAIN_ID_ALLOWLIST)
+
+// With NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none, a chain the deployment serves
+// needs a configured RPC, or nothing could reach it. Checked before the unknown
+// chain check below so a registry-only chain in the allowlist gets this message.
+if (!CHAIN_REGISTRY_ENDPOINTS_ENABLED && !TEST_ENV) {
+  const servedChainIds =
+    SUPPORTED_CHAIN_ID_ALLOWLIST ??
+    SUPPORTED_CHAINS.filter((c) => c.mainnet === MAINNET).map((c) => c.chainId)
+  const chainIdsWithoutRpc = servedChainIds.filter(
+    (chainId) =>
+      chains.some((chain) => chain.chainId === chainId) &&
+      !hasConfiguredRpc(chainId)
+  )
+  if (chainIdsWithoutRpc.length) {
+    throw new EnvConfigError(
+      'NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS',
+      `these served chains have no configured RPC: ${chainIdsWithoutRpc.join(
+        ', '
+      )}. Add them to NEXT_PUBLIC_CHAIN_ENDPOINTS or leave them out of NEXT_PUBLIC_SUPPORTED_CHAIN_IDS.`
+    )
+  }
+}
 
 if (SUPPORTED_CHAIN_ID_ALLOWLIST && !TEST_ENV) {
   const allowlist = SUPPORTED_CHAIN_ID_ALLOWLIST

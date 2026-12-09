@@ -12,6 +12,7 @@ import {
   parseEnvPort,
   parseEnvPositiveNumber,
   parseEnvString,
+  parseEnvSwitch,
   parseEnvTemplate,
   parseEnvUrl,
   parseIpfsGatewayTemplate,
@@ -433,6 +434,25 @@ describe('parseChainEndpoints rpcFallbacks', () => {
   test('the unknown key message names the allowed keys', () => {
     expect(() => parse({ restFallbacks: [] })).toThrow(
       'only "rpc", "rest", "rpcFallbacks" are allowed'
+    )
+  })
+})
+
+describe('parseEnvSwitch', () => {
+  const NAME = 'NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS'
+
+  test.each([undefined, null, '', '   '])('%j is on', (raw) => {
+    expect(parseEnvSwitch(NAME, raw)).toBe(true)
+  })
+
+  test.each(['none', 'NONE', ' None '])('%j is off', (raw) => {
+    expect(parseEnvSwitch(NAME, raw)).toBe(false)
+  })
+
+  test.each(['false', 'true', 'off', '0'])('%j throws', (raw) => {
+    expect(() => parseEnvSwitch(NAME, raw)).toThrow(EnvConfigError)
+    expect(() => parseEnvSwitch(NAME, raw)).toThrow(
+      `Invalid ${NAME}: the only value is "none"`
     )
   })
 })

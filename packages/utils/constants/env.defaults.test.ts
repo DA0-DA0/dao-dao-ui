@@ -8,6 +8,7 @@ const NEW_VARIABLES = [
   'NEXT_PUBLIC_SUPPORTED_CHAIN_IDS',
   'NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL',
   'NEXT_PUBLIC_CHAIN_ENDPOINTS',
+  'NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS',
   'NEXT_PUBLIC_IPFS_GATEWAY_TEMPLATE',
   'NEXT_PUBLIC_IMAGE_PROXY_TEMPLATE',
   'NEXT_PUBLIC_INDEXER_URL',
@@ -78,6 +79,7 @@ describe('defaults with no new variables set', () => {
     expect(env.PLAUSIBLE_API).toBe('https://vis.daodao.zone/dao/event')
     expect(env.SUPPORTED_CHAIN_ID_ALLOWLIST).toBeUndefined()
     expect(env.CHAIN_ENDPOINT_OVERRIDES).toEqual({})
+    expect(env.CHAIN_REGISTRY_ENDPOINTS_ENABLED).toBe(true)
   })
 
   test('mainnet values', async () => {
@@ -197,6 +199,7 @@ describe('invalid values fail at load', () => {
     ['NEXT_PUBLIC_PLAUSIBLE_SCRIPT_SRC', 'none'],
     ['NEXT_PUBLIC_DAPP_URL', 'none'],
     ['NEXT_PUBLIC_CHAIN_ENDPOINTS', '{bad json'],
+    ['NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS', 'false'],
     ['NEXT_PUBLIC_CHAIN_INDEXERS', '{"cosmoshub-4":{"mode":"tx"}}'],
   ])('%s=%s', async (name, value) => {
     await expect(loadEnv(true, { [name]: value })).rejects.toThrow(

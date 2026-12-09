@@ -18,6 +18,7 @@ import {
   parseEnvPort,
   parseEnvPositiveNumber,
   parseEnvString,
+  parseEnvSwitch,
   parseEnvTemplate,
   parseEnvUrl,
   parseIpfsGatewayTemplate,
@@ -206,6 +207,14 @@ export const UNSUPPORTED_CHAIN_FALLBACK_URL = parseEnvUrl(
 export const CHAIN_ENDPOINT_OVERRIDES = parseChainEndpoints(
   'NEXT_PUBLIC_CHAIN_ENDPOINTS',
   process.env.NEXT_PUBLIC_CHAIN_ENDPOINTS
+)
+
+// Whether cosmos.directory and the chain registry's public endpoints follow the
+// configured ones (see `getRpcsForChainId`). False when the deployment set
+// NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none to use only configured nodes.
+export const CHAIN_REGISTRY_ENDPOINTS_ENABLED = parseEnvSwitch(
+  'NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS',
+  process.env.NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS
 )
 
 // Per-file upload limit in megabytes, used by the upload routes and by the

@@ -435,6 +435,24 @@ export const parseEnvPort = (
 }
 
 /**
+ * A setting that is on unless set to `none`. Unset or empty returns true,
+ * `none` (any case) returns false, and anything else throws.
+ */
+export const parseEnvSwitch = (name: string, raw?: string | null): boolean => {
+  const value = parseEnvString(raw)
+  if (value === undefined) {
+    return true
+  }
+  if (isEnvDisabled(value)) {
+    return false
+  }
+  throw new EnvConfigError(
+    name,
+    'the only value is "none"; leave it unset to keep the default.'
+  )
+}
+
+/**
  * Whether an optional setting is set: non-empty and not `none`.
  */
 export const isEnvSet = (raw?: string | null): boolean =>

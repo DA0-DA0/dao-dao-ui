@@ -37,6 +37,7 @@ import { getCosmWasmClientForChainId } from './client'
 import {
   CHAIN_ENDPOINTS,
   CHAIN_INDEXER_OVERRIDES,
+  CHAIN_REGISTRY_ENDPOINTS_ENABLED,
   CONFIGURED_CHAINS,
   ENABLED_CHAIN_IDS,
   INDEXER_DISABLED_CHAIN_IDS,
@@ -54,44 +55,18 @@ import { isDaoDaoHost } from './constants/envParsers'
 import { getFallbackImage } from './getFallbackImage'
 
 /**
- * Get the RPC for the given chain.
+ * Get one RPC for the given chain, for clients that can only take a URL (the
+ * relayer's IBC client and command-line scripts). This is an entry of
+ * `getRpcsForChainId`, so retrying a failed connection with the next offset
+ * walks the same ordered list that read queries and wallet transactions use.
  *
  * @param chainId Chain to get RPC for.
- * @param offset Offset will try a different URL from the list of available
- * RPCs.
+ * @param offset Index into the chain's RPC list. Wraps around past the end.
  * @returns RPC for the given chain.
  */
-export const getRpcForChainId = (
-  chainId: string,
-  // Offset will try a different RPC from the list of available RPCs.
-  offset = 0
-): string => {
-  let rpc = CHAIN_ENDPOINTS[chainId]?.rpc
-  // Try preferred RPC 3 times before falling back to chain registry.
-  if (rpc && offset < 3) {
-    return rpc
-  }
-
-  // If RPC was found but not used, offset > 3, so subtract 3 so we start trying
-  // the first RPC in the chain registry list.
-  if (rpc) {
-    offset -= 3
-  }
-
-  // Fallback to chain registry.
-  const chain = maybeGetChainForChainId(chainId)
-  if (!chain) {
-    throw new Error(`Unknown chain ID "${chainId}"`)
-  }
-
-  const rpcs = [
-    // Try cosmos.directory RPC first.
-    { address: 'https://rpc.cosmos.directory/' + chain.chainName },
-    // Fallback to chain registry.
-    ...(chain?.chainRegistry?.apis?.rpc ?? []),
-  ]
-
-  return rpcs[offset % rpcs.length].address.replace(/http:\/\//, 'https://')
+export const getRpcForChainId = (chainId: string, offset = 0): string => {
+  const rpcs = getRpcsForChainId(chainId)
+  return rpcs[offset % rpcs.length]
 }
 
 /**
@@ -100,16 +75,27 @@ export const getRpcForChainId = (
 const MAX_RPCS_PER_CHAIN = 6
 
 /**
- * Get the ordered list of RPC endpoints to use for read queries on the given
- * chain: the preferred RPC in `CHAIN_ENDPOINTS` (including any deployment
- * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), the fallbacks in
- * `RPC_FALLBACK_ENDPOINTS` (the deployment's `rpcFallbacks` for the chain, else
- * the built-in free ones), cosmos.directory, then the chain registry RPCs.
- * URLs use https without a trailing slash, duplicates are removed, and at most
- * 6 are returned.
+ * The error thrown when NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none leaves a chain
+ * with no endpoint.
+ */
+const noConfiguredEndpointError = (chainId: string, kind: 'RPC' | 'REST') =>
+  new Error(
+    `No ${kind} endpoint is configured for chain "${chainId}". Add one to NEXT_PUBLIC_CHAIN_ENDPOINTS or unset NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS.`
+  )
+
+/**
+ * Get the ordered list of RPC endpoints for the given chain, used for read
+ * queries and wallet transactions: the preferred RPC in `CHAIN_ENDPOINTS`
+ * (including any deployment override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), the
+ * fallbacks in `RPC_FALLBACK_ENDPOINTS` (the deployment's `rpcFallbacks` for the
+ * chain, else the built-in free ones), then cosmos.directory and the chain
+ * registry RPCs unless the deployment set
+ * `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none`. URLs use https without a
+ * trailing slash, duplicates are removed, and at most 6 are returned.
  *
  * @param chainId Chain to get RPCs for.
  * @returns RPCs for the given chain, most preferred first.
+ * @throws If the chain is unknown or has no endpoint.
  */
 export const getRpcsForChainId = (chainId: string): string[] => {
   const chain = maybeGetChainForChainId(chainId)
@@ -122,8 +108,14 @@ export const getRpcsForChainId = (chainId: string): string[] => {
   const rpcs = [
     ...(preferred ? [preferred] : []),
     ...(RPC_FALLBACK_ENDPOINTS[chainId] ?? []),
-    'https://rpc.cosmos.directory/' + chain.chainName,
-    ...(chain.chainRegistry?.apis?.rpc ?? []).map(({ address }) => address),
+    ...(CHAIN_REGISTRY_ENDPOINTS_ENABLED
+      ? [
+          'https://rpc.cosmos.directory/' + chain.chainName,
+          ...(chain.chainRegistry?.apis?.rpc ?? []).map(
+            ({ address }) => address
+          ),
+        ]
+      : []),
   ].map((rpc) =>
     rpc
       .trim()
@@ -131,6 +123,10 @@ export const getRpcsForChainId = (chainId: string): string[] => {
       // Remove trailing slashes so duplicates are detected.
       .replace(/\/+$/, '')
   )
+
+  if (!rpcs.length) {
+    throw noConfiguredEndpointError(chainId, 'RPC')
+  }
 
   return uniq(rpcs).slice(0, MAX_RPCS_PER_CHAIN)
 }
@@ -142,6 +138,8 @@ export const getRpcsForChainId = (chainId: string): string[] => {
  * @param offset Offset will try a different URL from the list of available
  * LCDs.
  * @returns LCD for the given chain.
+ * @throws With NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none, if the chain has no
+ * configured REST endpoint.
  */
 export const getLcdForChainId = (
   chainId: string,
@@ -149,6 +147,15 @@ export const getLcdForChainId = (
   offset = 0
 ): string => {
   let lcd = CHAIN_ENDPOINTS[chainId]?.rest
+
+  // Only configured endpoints may be used.
+  if (!CHAIN_REGISTRY_ENDPOINTS_ENABLED) {
+    if (!lcd) {
+      throw noConfiguredEndpointError(chainId, 'REST')
+    }
+    return lcd
+  }
+
   // Try preferred LCD 3 times before falling back to chain registry.
   if (lcd && offset < 3) {
     return lcd
