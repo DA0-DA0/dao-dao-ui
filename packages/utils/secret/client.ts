@@ -6,7 +6,6 @@ import {
   CosmWasmClient,
   JsonObject,
 } from '@cosmjs/cosmwasm-stargate'
-import { toBech32 } from '@cosmjs/encoding'
 import { CometClient, HttpEndpoint, connectComet } from '@cosmjs/tendermint-rpc'
 import { assert } from '@cosmjs/utils'
 import {
@@ -17,6 +16,8 @@ import {
   CreateClientOptions as CreateSecretNetworkClientOptions,
   SecretNetworkClient,
 } from 'secretjs'
+
+import { secretAddressFromBytesOrBech32 } from './address'
 
 /**
  * A wrapper around CosmWasmClient that uses secretjs under the hood for smart
@@ -152,9 +153,7 @@ export class SecretCosmWasmClient extends CosmWasmClient {
     return {
       address: retrievedAddress,
       codeId: Number(contractInfo.code_id),
-      creator: contractInfo.creator
-        ? toBech32('secret', contractInfo.creator)
-        : '',
+      creator: secretAddressFromBytesOrBech32(contractInfo.creator),
       admin: contractInfo.admin || undefined,
       label: contractInfo.label,
       ibcPortId: contractInfo.ibc_port_id || undefined,
