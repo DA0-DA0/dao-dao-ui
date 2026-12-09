@@ -193,6 +193,11 @@ export type ChainEndpointOverride = {
    * empty drops them.
    */
   rpcFallbacks?: string[]
+  /**
+   * REST endpoints tried, in order, after the preferred REST endpoint when a
+   * Secret Network read query fails. Only valid for Secret Network chains.
+   */
+  restFallbacks?: string[]
 }
 
 /**
@@ -201,13 +206,25 @@ export type ChainEndpointOverride = {
  */
 export const MAX_RPC_FALLBACKS_PER_CHAIN = 5
 
-const CHAIN_ENDPOINT_KEYS = ['rpc', 'rest', 'rpcFallbacks'] as const
+/**
+ * Most REST fallbacks per chain: with the preferred REST endpoint they fill
+ * the six endpoints `getLcdsForChainId` returns, so none is silently dropped.
+ */
+export const MAX_REST_FALLBACKS_PER_CHAIN = 5
+
+const CHAIN_ENDPOINT_KEYS = [
+  'rpc',
+  'rest',
+  'rpcFallbacks',
+  'restFallbacks',
+] as const
 
 /**
  * Parse per-chain RPC/REST overrides from a JSON object keyed by chain ID, for
  * example
  * `{"cosmoshub-4":{"rpc":"https://...","rest":"https://...","rpcFallbacks":["https://..."]}}`.
- * Chain IDs are not validated here.
+ * `restFallbacks` takes the same form as `rpcFallbacks`. Chain IDs are not
+ * validated here.
  */
 export const parseChainEndpoints = (
   name: string,
@@ -247,7 +264,7 @@ export const parseChainEndpoints = (
     if (!isPlainObject(entry)) {
       throw new EnvConfigError(
         name,
-        `the entry for "${chainId}" must be an object with "rpc", "rest" and/or "rpcFallbacks".`
+        `the entry for "${chainId}" must be an object with "rpc", "rest", "rpcFallbacks" and/or "restFallbacks".`
       )
     }
 
@@ -255,23 +272,27 @@ export const parseChainEndpoints = (
     for (const [key, endpoint] of Object.entries(entry)) {
       if (key === 'rpc' || key === 'rest') {
         override[key] = parseEndpoint(chainId, key, endpoint)
-      } else if (key === 'rpcFallbacks') {
+      } else if (key === 'rpcFallbacks' || key === 'restFallbacks') {
         if (!Array.isArray(endpoint)) {
           throw new EnvConfigError(
             name,
-            `rpcFallbacks for "${chainId}" must be an array of http(s) URL strings.`
+            `${key} for "${chainId}" must be an array of http(s) URL strings.`
           )
         }
         const fallbacks = Array.from(
           new Set(endpoint.map((e) => parseEndpoint(chainId, key, e)))
         )
-        if (fallbacks.length > MAX_RPC_FALLBACKS_PER_CHAIN) {
+        const max =
+          key === 'rpcFallbacks'
+            ? MAX_RPC_FALLBACKS_PER_CHAIN
+            : MAX_REST_FALLBACKS_PER_CHAIN
+        if (fallbacks.length > max) {
           throw new EnvConfigError(
             name,
-            `rpcFallbacks for "${chainId}" lists ${fallbacks.length} endpoints; at most ${MAX_RPC_FALLBACKS_PER_CHAIN} are used.`
+            `${key} for "${chainId}" lists ${fallbacks.length} endpoints; at most ${max} are used.`
           )
         }
-        override.rpcFallbacks = fallbacks
+        override[key] = fallbacks
       } else {
         throw new EnvConfigError(
           name,
@@ -282,10 +303,15 @@ export const parseChainEndpoints = (
       }
     }
 
-    if (!override.rpc && !override.rest && !override.rpcFallbacks) {
+    if (
+      !override.rpc &&
+      !override.rest &&
+      !override.rpcFallbacks &&
+      !override.restFallbacks
+    ) {
       throw new EnvConfigError(
         name,
-        `the entry for "${chainId}" must set "rpc", "rest" and/or "rpcFallbacks".`
+        `the entry for "${chainId}" must set "rpc", "rest", "rpcFallbacks" and/or "restFallbacks".`
       )
     }
 

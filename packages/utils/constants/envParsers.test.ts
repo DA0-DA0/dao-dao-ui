@@ -424,7 +424,7 @@ describe('parseChainEndpoints rpcFallbacks', () => {
         ),
       },
     ],
-    ['a restFallbacks key', { restFallbacks: ['https://rest2.example.org'] }],
+    ['an unknown grpc key', { grpc: ['https://grpc.example.org'] }],
     ['an entry with none of the keys', {}],
   ])('throws for %s', (_, entry) => {
     expect(() => parse(entry)).toThrow(EnvConfigError)
@@ -432,8 +432,8 @@ describe('parseChainEndpoints rpcFallbacks', () => {
   })
 
   test('the unknown key message names the allowed keys', () => {
-    expect(() => parse({ restFallbacks: [] })).toThrow(
-      'only "rpc", "rest", "rpcFallbacks" are allowed'
+    expect(() => parse({ grpc: [] })).toThrow(
+      'only "rpc", "rest", "rpcFallbacks", "restFallbacks" are allowed'
     )
   })
 })
@@ -454,5 +454,98 @@ describe('parseEnvSwitch', () => {
     expect(() => parseEnvSwitch(NAME, raw)).toThrow(
       `Invalid ${NAME}: the only value is "none"`
     )
+  })
+})
+
+describe('parseChainEndpoints restFallbacks', () => {
+  const NAME = 'NEXT_PUBLIC_CHAIN_ENDPOINTS'
+  // The parser does not check chain IDs; the Secret Network only rule is
+  // checked where the chains are loaded.
+  const parse = (entry: unknown) =>
+    parseChainEndpoints(NAME, JSON.stringify({ 'pulsar-3': entry }))
+
+  test('keeps the order, trims, removes trailing slashes and duplicates', () => {
+    expect(
+      parse({
+        rest: 'https://rest.example.org',
+        restFallbacks: [
+          ' https://rest2.example.org/ ',
+          'https://rest3.example.org',
+          'https://rest2.example.org',
+        ],
+      })
+    ).toEqual({
+      'pulsar-3': {
+        rest: 'https://rest.example.org',
+        restFallbacks: [
+          'https://rest2.example.org',
+          'https://rest3.example.org',
+        ],
+      },
+    })
+  })
+
+  test('an empty list is kept', () => {
+    expect(parse({ restFallbacks: [] })).toEqual({
+      'pulsar-3': { restFallbacks: [] },
+    })
+  })
+
+  test('an entry may set only restFallbacks', () => {
+    expect(parse({ restFallbacks: ['https://rest2.example.org'] })).toEqual({
+      'pulsar-3': { restFallbacks: ['https://rest2.example.org'] },
+    })
+  })
+
+  test('five fallbacks are accepted', () => {
+    const five = [1, 2, 3, 4, 5].map((i) => `https://rest${i}.example.org`)
+    expect(parse({ restFallbacks: five })['pulsar-3'].restFallbacks).toEqual(
+      five
+    )
+  })
+
+  test.each([
+    [
+      'a string instead of an array',
+      { restFallbacks: 'https://rest2.example.org' },
+      'restFallbacks for "pulsar-3" must be an array of http(s) URL strings.',
+    ],
+    [
+      'a non-string item',
+      { restFallbacks: ['https://rest2.example.org', 5] },
+      'the restFallbacks endpoint for "pulsar-3" must be an http(s) URL string.',
+    ],
+    [
+      'a non-http item',
+      { restFallbacks: ['wss://rest2.example.org'] },
+      'the restFallbacks endpoint for "pulsar-3" must be an http(s) URL string.',
+    ],
+    [
+      'six fallbacks',
+      {
+        restFallbacks: [1, 2, 3, 4, 5, 6].map(
+          (i) => `https://rest${i}.example.org`
+        ),
+      },
+      'restFallbacks for "pulsar-3" lists 6 endpoints; at most 5 are used.',
+    ],
+  ])('throws for %s', (_, entry, message) => {
+    expect(() => parse(entry)).toThrow(EnvConfigError)
+    expect(() => parse(entry)).toThrow(`Invalid ${NAME}`)
+    expect(() => parse(entry)).toThrow(message)
+  })
+
+  test('rpcFallbacks and restFallbacks are kept apart', () => {
+    expect(
+      parse({
+        rpcFallbacks: ['https://rpc2.example.org'],
+        restFallbacks: ['https://rest2.example.org'],
+      })
+    ).toEqual({
+      'pulsar-3': {
+        rpcFallbacks: ['https://rpc2.example.org'],
+        restFallbacks: ['https://rest2.example.org'],
+      },
+    })
   })
 })

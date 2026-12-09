@@ -118,11 +118,30 @@ The app only makes REST requests on Secret Network (`secret-4` and
 
 On Secret Network, if the REST endpoint you give is rate-limited, down or
 does not answer within 30 seconds, a contract query runs again on the next
-endpoint: `https://rest.cosmos.directory/<chain name>`, then the chain
-registry, up to six endpoints in all. A query is tried at most five times, and
-an endpoint that failed is skipped for a while (half a second, doubling up to
-eight seconds). A transaction only uses the first endpoint and is never sent
-again.
+endpoint: your `restFallbacks` for the chain, then
+`https://rest.cosmos.directory/<chain name>`, then the chain registry, up to
+six endpoints in all. A query is tried at most five times, and an endpoint that
+failed is skipped for a while (half a second, doubling up to eight seconds).
+
+```bash
+NEXT_PUBLIC_CHAIN_ENDPOINTS='{"pulsar-3":{"rpc":"https://rpc.example.org","rest":"https://rest.example.org","restFallbacks":["https://rest2.example.org","https://rest3.example.org"]}}'
+```
+
+- The order is your `rest` (else the built-in one, if the chain has one), your
+  `restFallbacks` in the order written, cosmos.directory, then the chain
+  registry. The app has no built-in REST fallbacks.
+- At most five fallbacks per chain; `[]` is allowed and adds none. Five
+  fallbacks after a `rest` (yours or `pulsar-3`'s built-in one) fill the list,
+  so no public endpoint is used for contract queries. `secret-4` has no
+  built-in `rest`, so without your own `rest` the public endpoints still follow
+  five fallbacks; to stop using them, see
+  [Use only your own nodes](#use-only-your-own-nodes).
+- An entry may set only `restFallbacks`, keeping the built-in `rest`.
+- `restFallbacks` is only accepted for `secret-4` and `pulsar-3`. On any other
+  chain it would have no effect, so it stops the build.
+- Fallbacks apply to contract queries. A transaction only uses the first
+  endpoint in that order and is never sent again. On `secret-4` with only
+  `restFallbacks` set, that is your first fallback.
 
 #### Use only your own nodes
 
@@ -150,8 +169,9 @@ Any other value stops the build.
   error that no endpoint is configured for the chain. Chains reached only
   through the chain registry, such as Stargaze and Secret Network mainnet, are
   then left out of the chain governance list.
-- Secret Network also needs `rest`, because contracts there are run through
-  REST.
+- Secret Network also needs `rest` or `restFallbacks`, because contracts
+  there are run through REST. Its REST list is then exactly your `rest` (or
+  the built-in one) followed by your `restFallbacks`.
 - Wallet apps such as Keplr query their own nodes; this setting only covers
   what the app itself calls.
 
@@ -498,7 +518,8 @@ NEXT_PUBLIC_STARGAZE_NAMES_CONTRACT=stars1fx74nkqkw2748av8j7ew7r3xt9cgjqduwn8m0u
 A mistake in a new setting (bad JSON, an unknown chain ID, a URL without
 `http(s)://`, an allowlist with no chain of the chosen network, an indexer mode
 other than `tx` or `all`, a chain with its own indexer that is also in
-`NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`, more than five `rpcFallbacks`, a
+`NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`, more than five `rpcFallbacks` or
+`restFallbacks`, `restFallbacks` on a chain other than Secret Network, a
 served chain with no RPC while `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none`) stops
 the build with a message that starts with `Invalid <VARIABLE>`.
 
@@ -730,7 +751,7 @@ rebuild; **server** values are read by the server at run time.
 | `NEXT_PUBLIC_LEGACY_URL_PREFIX`                                                                    | Yes                     | none                                                           | Redirects to legacy pages break                                                                                                                                          | build  |
 | `NEXT_PUBLIC_SUPPORTED_CHAIN_IDS`                                                                  | No                      | every supported chain                                          | Serves every chain of the network                                                                                                                                        | build  |
 | `NEXT_PUBLIC_UNSUPPORTED_CHAIN_FALLBACK_URL`                                                       | No                      | `https://daodao.zone` or `https://testnet.daodao.zone`         | `none` hides the link on the not-supported page                                                                                                                          | build  |
-| `NEXT_PUBLIC_CHAIN_ENDPOINTS`                                                                      | Recommended             | built-in endpoints                                             | Uses the built-in public endpoints. Each chain's `rpc` and `rest` replace the built-in ones, and `rpcFallbacks` (up to five) replaces the built-in free RPC fallbacks    | build  |
+| `NEXT_PUBLIC_CHAIN_ENDPOINTS`                                                                      | Recommended             | built-in endpoints                                             | Built-in public endpoints. `rpc` and `rest` replace the built-in ones, `rpcFallbacks` the free RPC fallbacks, `restFallbacks` adds Secret Network REST fallbacks         | build  |
 | `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS`                                                             | No                      | cosmos.directory and the chain registry are used               | `none` uses only the endpoints built into the app and those in `NEXT_PUBLIC_CHAIN_ENDPOINTS`, for RPC and REST ([use only your own nodes](#use-only-your-own-nodes))     | build  |
 | `NEXT_PUBLIC_INDEXER_URL`                                                                          | No                      | `https://indexer.daodao.zone`                                  | `none` turns DAO DAO's indexer off for every chain without its own entry in `NEXT_PUBLIC_CHAIN_INDEXERS`, and the websocket off unless you run your own for those chains | build  |
 | `NEXT_PUBLIC_INDEXER_DISABLED_CHAIN_IDS`                                                           | No                      | empty                                                          | Listed chains are read from the chain directly                                                                                                                           | build  |
@@ -836,7 +857,7 @@ DAOs you serve keep working with their cross-chain accounts on other chains.
 | Profiles, key-value storage, inbox, Discord notifier, retroactive compensation               | DAO DAO          | Optional features. The server also calls the profile service's `/auth` route to check upload logins when `UPLOAD_AUTH=pfpk` | Yes                                                                                                            |
 | Search (`search.indexer.zone`)                                                               | DAO DAO          | Search                                                                                                                      | Yes                                                                                                            |
 | Analytics (`vis.daodao.zone`)                                                                | DAO DAO          | Analytics                                                                                                                   | Yes                                                                                                            |
-| RPC and REST nodes (Polkachu, publicnode and others), `cosmos.directory`, the chain registry | Public providers | Chain data                                                                                                                  | Yes (RPC fallbacks; `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none` drops cosmos.directory and the chain registry) |
+| RPC and REST nodes (Polkachu, publicnode and others), `cosmos.directory`, the chain registry | Public providers | Chain data                                                                                                                  | Yes (RPC and REST fallbacks; `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none` drops cosmos.directory, the registry) |
 | Skip API (`api.skip.build`)                                                                  | Skip             | Token prices and routes                                                                                                     | No                                                                                                             |
 | Osmosis, Astroport and White Whale price APIs                                                | Those projects   | Token prices                                                                                                                | No                                                                                                             |
 | Stargaze GraphQL API                                                                         | Stargaze         | NFTs and names                                                                                                              | Yes                                                                                                            |

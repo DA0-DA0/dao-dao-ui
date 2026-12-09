@@ -552,9 +552,155 @@ describe('NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none', () => {
     }
   })
 
+  test('Secret Network REST fallbacks are the only endpoints after rest', async () => {
+    const { getLcdsForChainId } = await load('none', {
+      [ChainId.SecretMainnet]: {
+        restFallbacks: [
+          'https://rest.secret.example.org',
+          'https://rest2.secret.example.org',
+        ],
+      },
+      [ChainId.SecretTestnet]: {
+        rest: 'https://rest.pulsar.example.org',
+        restFallbacks: ['https://rest2.pulsar.example.org'],
+      },
+    })
+    expect(getLcdsForChainId(ChainId.SecretMainnet)).toEqual([
+      'https://rest.secret.example.org',
+      'https://rest2.secret.example.org',
+    ])
+    expect(getLcdsForChainId(ChainId.SecretTestnet)).toEqual([
+      'https://rest.pulsar.example.org',
+      'https://rest2.pulsar.example.org',
+    ])
+  })
+
   test('any other value fails at load', async () => {
     await expect(load('false')).rejects.toThrow(
       'Invalid NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS'
     )
+  })
+})
+
+describe('NEXT_PUBLIC_CHAIN_ENDPOINTS restFallbacks', () => {
+  const PULSAR = ChainId.SecretTestnet
+  const SECRET = ChainId.SecretMainnet
+  const load = async (overrides: Record<string, unknown>) => {
+    vi.resetModules()
+    vi.stubEnv('NEXT_PUBLIC_CHAIN_ENDPOINTS', JSON.stringify(overrides))
+    return {
+      ...(await import('../chain')),
+      ...(await import('../constants')),
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+  })
+
+  test('the operator fallbacks follow the preferred REST endpoint in order, then cosmos.directory', async () => {
+    const { getLcdsForChainId, getLcdForChainId } = await load({
+      [PULSAR]: {
+        rest: 'https://rest.example.org',
+        restFallbacks: [
+          'https://rest2.example.org',
+          'https://rest3.example.org',
+        ],
+      },
+    })
+    const lcds = getLcdsForChainId(PULSAR)
+    expect(lcds.slice(0, 4)).toEqual([
+      'https://rest.example.org',
+      'https://rest2.example.org',
+      'https://rest3.example.org',
+      'https://rest.cosmos.directory/secretnetworktestnet',
+    ])
+    expect(lcds.length).toBeLessThanOrEqual(6)
+    // Transactions use the first endpoint.
+    expect(getLcdForChainId(PULSAR)).toBe('https://rest.example.org')
+  })
+
+  test('only restFallbacks keeps the built-in preferred REST endpoint and leaves CHAIN_ENDPOINTS alone', async () => {
+    const { getLcdsForChainId, getLcdForChainId, CHAIN_ENDPOINTS } = await load(
+      {
+        [PULSAR]: { restFallbacks: ['https://rest2.example.org'] },
+      }
+    )
+    expect(getLcdsForChainId(PULSAR).slice(0, 3)).toEqual([
+      'https://pulsar.lcd.secretnodes.com',
+      'https://rest2.example.org',
+      'https://rest.cosmos.directory/secretnetworktestnet',
+    ])
+    expect(getLcdForChainId(PULSAR)).toBe('https://pulsar.lcd.secretnodes.com')
+    expect(CHAIN_ENDPOINTS[PULSAR]).toEqual({
+      rpc: 'https://pulsar.rpc.secretnodes.com',
+      rest: 'https://pulsar.lcd.secretnodes.com',
+    })
+    expect(CHAIN_ENDPOINTS[PULSAR]).not.toHaveProperty('restFallbacks')
+  })
+
+  test('an empty list adds nothing', async () => {
+    const { getLcdsForChainId } = await load({
+      [PULSAR]: { restFallbacks: [] },
+    })
+    expect(getLcdsForChainId(PULSAR).slice(0, 2)).toEqual([
+      'https://pulsar.lcd.secretnodes.com',
+      'https://rest.cosmos.directory/secretnetworktestnet',
+    ])
+  })
+
+  test('five fallbacks fill the list with no public endpoint', async () => {
+    const five = [1, 2, 3, 4, 5].map((i) => `https://rest${i}.example.org`)
+    const { getLcdsForChainId } = await load({
+      [PULSAR]: { rest: 'https://rest.example.org', restFallbacks: five },
+    })
+    expect(getLcdsForChainId(PULSAR)).toEqual([
+      'https://rest.example.org',
+      ...five,
+    ])
+  })
+
+  test('a chain without a preferred REST endpoint starts with the fallbacks', async () => {
+    const { getLcdsForChainId, getLcdForChainId } = await load({
+      [SECRET]: {
+        restFallbacks: ['https://rest.secret.example.org'],
+      },
+    })
+    expect(getLcdsForChainId(SECRET).slice(0, 2)).toEqual([
+      'https://rest.secret.example.org',
+      'https://rest.cosmos.directory/secretnetwork',
+    ])
+    expect(getLcdForChainId(SECRET)).toBe('https://rest.secret.example.org')
+  })
+
+  test('restFallbacks for a chain that is not Secret Network fails at load', async () => {
+    await expect(
+      load({
+        [ChainId.CosmosHubMainnet]: {
+          restFallbacks: ['https://rest2.example.org'],
+        },
+      })
+    ).rejects.toThrow(
+      'Invalid NEXT_PUBLIC_CHAIN_ENDPOINTS: restFallbacks is set for cosmoshub-4, but the app only makes REST requests on Secret Network (secret-4, pulsar-3), so it would have no effect. Remove it.'
+    )
+  })
+
+  test('an unknown chain ID fails at load', async () => {
+    await expect(
+      load({ 'not-a-chain-1': { restFallbacks: ['https://rest.example.org'] } })
+    ).rejects.toThrow(
+      'Invalid NEXT_PUBLIC_CHAIN_ENDPOINTS: unknown chain IDs: not-a-chain-1.'
+    )
+  })
+
+  test('RPC endpoints are unaffected', async () => {
+    const before = getRpcsForChainId(PULSAR)
+    const { getRpcsForChainId: getRpcsAfter, RPC_FALLBACK_ENDPOINTS } =
+      await load({
+        [PULSAR]: { restFallbacks: ['https://rest2.example.org'] },
+      })
+    expect(getRpcsAfter(PULSAR)).toEqual(before)
+    expect(RPC_FALLBACK_ENDPOINTS[PULSAR]).toBeUndefined()
   })
 })

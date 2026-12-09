@@ -43,6 +43,7 @@ import {
   INDEXER_DISABLED_CHAIN_IDS,
   INDEXER_URL,
   MAINNET,
+  REST_FALLBACK_ENDPOINTS,
   RPC_FALLBACK_ENDPOINTS,
   SUPPORTED_CHAINS,
   WEB_SOCKET_PUSHER_HOST,
@@ -139,12 +140,13 @@ const MAX_LCDS_PER_CHAIN = 6
 /**
  * Get the ordered list of REST (LCD) endpoints for the given chain: the
  * preferred REST endpoint in `CHAIN_ENDPOINTS` (including any deployment
- * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), then cosmos.directory and the
- * chain registry REST endpoints unless the deployment set
- * `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none`. URLs have no trailing slash,
- * duplicates are removed, and at most 6 are returned. Only chain registry entries are rewritten from
- * http to https; a configured endpoint is used as written, so a local node
- * keeps working.
+ * override from `NEXT_PUBLIC_CHAIN_ENDPOINTS`), the deployment's
+ * `restFallbacks` for the chain in `REST_FALLBACK_ENDPOINTS`, then
+ * cosmos.directory and the chain registry REST endpoints unless the deployment
+ * set `NEXT_PUBLIC_CHAIN_REGISTRY_ENDPOINTS=none`. URLs have no trailing
+ * slash, duplicates are removed, and at most 6 are returned. Only chain
+ * registry entries are rewritten from http to https; a configured endpoint is
+ * used as written, so a local node keeps working.
  *
  * Secret Network read queries fail over along this list. Transactions only use
  * the first entry.
@@ -163,6 +165,7 @@ export const getLcdsForChainId = (chainId: string): string[] => {
 
   const lcds = [
     ...(preferred ? [preferred] : []),
+    ...(REST_FALLBACK_ENDPOINTS[chainId] ?? []),
     ...(CHAIN_REGISTRY_ENDPOINTS_ENABLED
       ? [
           'https://rest.cosmos.directory/' + chain.chainName,
