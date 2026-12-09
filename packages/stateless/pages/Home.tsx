@@ -22,6 +22,7 @@ import {
 import {
   UNDO_PAGE_PADDING_HORIZONTAL_CLASSES,
   UNDO_PAGE_PADDING_TOP_CLASSES,
+  isNoSearchForChainError,
 } from '@dao-dao/utils'
 
 import {
@@ -297,7 +298,16 @@ export const Home = ({
           />
 
           {search.searchedDaos.errored ? (
-            <ErrorPage error={search.searchedDaos.error} />
+            // The search host has no index for this chain, so there is
+            // nothing to search rather than something broken.
+            isNoSearchForChainError(search.searchedDaos.error) ? (
+              <NoContent
+                Icon={WarningRounded}
+                body={t('info.searchUnavailableForChain')}
+              />
+            ) : (
+              <ErrorPage error={search.searchedDaos.error} />
+            )
           ) : search.searchedDaos.loading ||
             search.searchedDaos.data.length > 0 ? (
             <>

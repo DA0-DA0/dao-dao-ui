@@ -8,6 +8,7 @@ import {
   SearchDaosOptions,
   queryIndexer,
   queryIndexerUpStatus,
+  retrySearchQuery,
   searchDaos,
 } from '../../indexer'
 
@@ -158,5 +159,6 @@ export const indexerQueries = {
     queryOptions({
       queryKey: ['indexer', 'searchDaos', options],
       queryFn: () => searchDaos(options),
+      retry: retrySearchQuery,
     }),
 }

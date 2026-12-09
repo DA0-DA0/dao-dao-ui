@@ -2,6 +2,7 @@ import { useRouter } from 'next/router'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { retrySearchQuery } from '@dao-dao/state/indexer'
 import { chainQueries } from '@dao-dao/state/query'
 import {
   ProposalList as StatelessProposalList,
@@ -165,11 +166,15 @@ export const GovProposalList = ({ className }: { className: string }) => {
   const showingSearchResults = hasIndexer && !!search && search.length > 0
   const searchedGovProposals = useQueryLoadingDataWithError(
     showingSearchResults
-      ? chainQueries.searchAndDecodeGovProposals({
-          chainId: chain.chainId,
-          query: search,
-          limit: 20,
-        })
+      ? {
+          ...chainQueries.searchAndDecodeGovProposals({
+            chainId: chain.chainId,
+            query: search,
+            limit: 20,
+          }),
+          // Do not retry when the search host has no index for this chain.
+          retry: retrySearchQuery,
+        }
       : undefined
   )
 

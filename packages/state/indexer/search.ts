@@ -1,4 +1,4 @@
-import MeiliSearch, { SearchResponse } from 'meilisearch'
+import MeiliSearch, { Index, SearchResponse } from 'meilisearch'
 
 import {
   IndexerDumpState,
@@ -16,6 +16,7 @@ import {
   SEARCH_ENABLED,
   SEARCH_HOST,
   chainIsIndexed,
+  isNoSearchForChainError,
 } from '@dao-dao/utils'
 
 let _client: MeiliSearch | undefined
@@ -29,6 +30,69 @@ export const loadMeilisearchClient = async (): Promise<MeiliSearch> => {
   }
 
   return _client
+}
+
+/**
+ * How long to remember that the search host has no index for a chain before
+ * asking it again. The search host is set per deployment, so this only matters
+ * when an operator adds the missing index while the app is open.
+ */
+export const MISSING_SEARCH_INDEX_TTL_MS = 10 * 60 * 1000
+
+/**
+ * Search indexes the search host reported missing, mapped to when the result
+ * expires.
+ */
+const missingSearchIndexes = new Map<string, number>()
+
+/**
+ * Whether or not the error is Meilisearch saying the index does not exist.
+ * This happens when the search host does not cover the chain, e.g. an
+ * operator's own search host and a chain still read from DAO DAO's indexer.
+ */
+export const isSearchIndexNotFoundError = (err: unknown): boolean =>
+  err instanceof Error &&
+  err.name === 'MeiliSearchApiError' &&
+  (err as Error & { code?: unknown }).code === 'index_not_found'
+
+/**
+ * React Query retry option for search queries: retry like the default (3
+ * times), except when search is not available for the chain, since asking
+ * again will not change the answer.
+ */
+export const retrySearchQuery = (failureCount: number, error: Error) =>
+  !isNoSearchForChainError(error) && failureCount < 3
+
+/**
+ * Run a search against an index, treating a missing index as no search on the
+ * chain. The missing index is remembered for a while so it is not requested
+ * again on every keystroke. Other errors are thrown unchanged.
+ */
+const searchIndex = async <T>(
+  indexUid: string,
+  search: (index: Index) => Promise<T>
+): Promise<T> => {
+  const missingUntil = missingSearchIndexes.get(indexUid)
+  if (missingUntil !== undefined) {
+    if (Date.now() < missingUntil) {
+      throw new Error(CommonError.NoSearchForChain)
+    }
+    missingSearchIndexes.delete(indexUid)
+  }
+
+  const client = await loadMeilisearchClient()
+  try {
+    return await search(client.index(indexUid))
+  } catch (err) {
+    if (isSearchIndexNotFoundError(err)) {
+      missingSearchIndexes.set(
+        indexUid,
+        Date.now() + MISSING_SEARCH_INDEX_TTL_MS
+      )
+      throw new Error(CommonError.NoSearchForChain)
+    }
+    throw err
+  }
 }
 
 export type DaoSearchResult = {
@@ -97,29 +161,27 @@ export const searchDaos = async ({
     throw new Error(CommonError.NoIndexerForChain)
   }
 
-  const client = await loadMeilisearchClient()
-
-  const index = client.index(chainId + '_daos')
-
   exclude.push(...DAOS_HIDDEN_FROM_SEARCH)
 
-  const results = await index.search<Omit<DaoSearchResult, 'chainId'>>(query, {
-    offset,
-    limit,
-    hitsPerPage,
-    page,
-    filter: [
-      // Exclude inactive DAOs.
-      `NOT value.config.name IN ["${INACTIVE_DAO_NAMES.join('", "')}"]`,
-      // Exclude hidden DAOs.
-      'value.hideFromSearch NOT EXISTS OR value.hideFromSearch != true',
-      // Exclude DAOs that are in the exclude list.
-      `NOT id IN ["${exclude.join('", "')}"]`,
-    ]
-      .map((filter) => `(${filter})`)
-      .join(' AND '),
-    sort,
-  })
+  const results = await searchIndex(chainId + '_daos', (index) =>
+    index.search<Omit<DaoSearchResult, 'chainId'>>(query, {
+      offset,
+      limit,
+      hitsPerPage,
+      page,
+      filter: [
+        // Exclude inactive DAOs.
+        `NOT value.config.name IN ["${INACTIVE_DAO_NAMES.join('", "')}"]`,
+        // Exclude hidden DAOs.
+        'value.hideFromSearch NOT EXISTS OR value.hideFromSearch != true',
+        // Exclude DAOs that are in the exclude list.
+        `NOT id IN ["${exclude.join('", "')}"]`,
+      ]
+        .map((filter) => `(${filter})`)
+        .join(' AND '),
+      sort,
+    })
+  )
 
   return {
     ...results,
@@ -183,13 +245,8 @@ export const searchDaoProposals = async ({
     throw new Error(CommonError.NoIndexerForChain)
   }
 
-  const client = await loadMeilisearchClient()
-
-  const index = client.index(chainId + '_proposals')
-
-  const results = await index.search<Omit<DaoProposalSearchResult, 'chainId'>>(
-    query,
-    {
+  const results = await searchIndex(chainId + '_proposals', (index) =>
+    index.search<Omit<DaoProposalSearchResult, 'chainId'>>(query, {
       limit,
       filter: [
         // Exclude hidden DAOs.
@@ -203,7 +260,7 @@ export const searchDaoProposals = async ({
         .map((filter) => `(${filter})`)
         .join(' AND '),
       sort: recentFirst ? ['value.proposal.start_height:desc'] : undefined,
-    }
+    })
   )
 
   return results.hits.map((hit) => ({
@@ -254,24 +311,24 @@ export const searchGovProposals = async ({
     throw new Error(CommonError.NoIndexerForChain)
   }
 
-  const client = await loadMeilisearchClient()
-
-  const index = client.index(chainId + '_gov-proposals')
-
-  const results = await index.search<Omit<GovProposalSearchResult, 'chainId'>>(
-    query,
-    {
-      filter: [...(status ? [`value.status = ${status}`] : [])]
-        .map((filter) => `(${filter})`)
-        .join(' AND '),
-      offset,
-      limit,
-      // Most recent at the top if no query passed.
-      sort: query ? undefined : ['value.id:desc'],
-    }
+  const { results, total } = await searchIndex(
+    chainId + '_gov-proposals',
+    async (index) => ({
+      results: await index.search<Omit<GovProposalSearchResult, 'chainId'>>(
+        query,
+        {
+          filter: [...(status ? [`value.status = ${status}`] : [])]
+            .map((filter) => `(${filter})`)
+            .join(' AND '),
+          offset,
+          limit,
+          // Most recent at the top if no query passed.
+          sort: query ? undefined : ['value.id:desc'],
+        }
+      ),
+      total: (await index.getStats()).numberOfDocuments,
+    })
   )
-
-  const total = (await index.getStats()).numberOfDocuments
 
   return {
     results: results.hits.map((hit) => ({

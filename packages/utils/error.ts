@@ -141,6 +141,13 @@ export const processError = (
   return error.message
 }
 
+/**
+ * Whether or not the error means search is not available for the chain, which
+ * happens when the deployment's search host has no index for it.
+ */
+export const isNoSearchForChainError = (error: unknown): boolean =>
+  error instanceof Error && error.message === CommonError.NoSearchForChain
+
 // To add a new error:
 // 1. Add a value to this enum.
 // 2. Add matching parameters in commonErrorPatterns below.
@@ -164,6 +171,7 @@ export enum CommonError {
   SignatureVerificationFailed = 'Signature verification failed. Try again in 10 seconds or reach out to us on Discord for help.',
   IbcClientExpired = 'IBC client expired. Reach out to us on Discord for help.',
   NoIndexerForChain = 'No indexer for chain.',
+  NoSearchForChain = 'Search is not available for this chain.',
   DaoInactive = 'This DAO is inactive, which means insufficient voting power has been staked. You cannot create a proposal at this time.',
   ReconnectWallet = 'Please disconnect and reconnect your wallet.',
   ProposalTooLarge = 'Proposal is too large. Please remove actions or shorten the description.',
@@ -256,6 +264,7 @@ const commonErrorPatterns: Record<CommonError, (string | string[])[]> = {
     ],
   ],
   [CommonError.NoIndexerForChain]: ['No indexer for chain'],
+  [CommonError.NoSearchForChain]: ['Search is not available for this chain'],
   [CommonError.DaoInactive]: [
     'the DAO is currently inactive, you cannot create proposals',
   ],

@@ -95,3 +95,26 @@ test('without an error, load more is shown as before', () => {
   expect(html).toContain('proposal A2')
   expect(buttons.map(({ label }) => label)).toEqual(['button.loadMore'])
 })
+
+test('search unavailable for the chain shows that instead of an error', () => {
+  const html = render({
+    error: new Error(CommonError.NoSearchForChain),
+    retry: () => {},
+    showingSearchResults: true,
+  })
+
+  expect(html).toContain('info.searchUnavailableForChain')
+  expect(html).not.toContain(CommonError.NoSearchForChain)
+  expect(html).not.toContain('info.noProposalsFound')
+  expect(buttons).toHaveLength(0)
+})
+
+test('other search errors still show the error', () => {
+  const html = render({
+    error: rateLimitError,
+    showingSearchResults: true,
+  })
+
+  expect(html).toContain(CommonError.RateLimited)
+  expect(html).not.toContain('info.searchUnavailableForChain')
+})

@@ -49,7 +49,11 @@ import {
 } from '@dao-dao/utils'
 
 import { CwCoreV1QueryClient, DaoDaoCoreQueryClient } from '../../contracts'
-import { SearchDaoProposalsOptions, searchDaoProposals } from '../../indexer'
+import {
+  SearchDaoProposalsOptions,
+  retrySearchQuery,
+  searchDaoProposals,
+} from '../../indexer'
 import { accountQueries } from './account'
 import { chainQueries } from './chain'
 import { contractQueries } from './contract'
@@ -1359,6 +1363,7 @@ export const daoQueries = {
     queryOptions({
       queryKey: ['dao', 'searchProposals', options],
       queryFn: () => searchDaoProposals(options),
+      retry: retrySearchQuery,
     }),
   /**
    * List all DAO members.
